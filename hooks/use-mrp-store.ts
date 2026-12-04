@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { mrpStore } from "@/lib/mrp-store";
+import { mrpStore, type OpcionesImportacion, type ResumenImportacion } from "@/lib/mrp-store";
 import type { CampoTextoMRP, MesKey, RegistroMRP } from "@/lib/types";
 
 export interface MrpStore {
@@ -11,7 +11,7 @@ export interface MrpStore {
   /** `true` cuando ya se leyó `localStorage`, para mostrar el estado de guardado. */
   listo: boolean;
   importar: (nuevos: RegistroMRP[]) => number;
-  importarCombinando: (nuevos: RegistroMRP[]) => { anexados: number; actualizados: number };
+  importarCombinando: (nuevos: RegistroMRP[], opciones?: OpcionesImportacion) => ResumenImportacion;
   agregar: (datos: Omit<RegistroMRP, "id">) => RegistroMRP;
   actualizar: (registro: RegistroMRP) => void;
   actualizarCampo: (id: string, campo: CampoTextoMRP, valor: string) => void;

@@ -67,6 +67,7 @@ import { navegarPestanas } from "@/lib/teclado";
 import { EsqueletoSeguimiento } from "./ui/Esqueleto";
 import { SeguimientoSemanal } from "./SeguimientoSemanal";
 import { detalleSemanal } from "@/lib/semanas";
+import type { OpcionesImportacion } from "@/lib/mrp-store";
 import { exportarRegistrosExcel } from "@/lib/excel";
 import {
   combinarOpciones,
@@ -349,8 +350,10 @@ export function MRPApp() {
     );
   };
 
-  const alImportar = (nuevos: RegistroMRP[], origen: { archivo: string; hoja: string }) => {
-    const { anexados, actualizados } = importarCombinando(nuevos);
+  const alImportar = (nuevos: RegistroMRP[], origen: { archivo: string; hoja: string }, opciones: OpcionesImportacion) => {
+    const resumen = importarCombinando(nuevos, opciones);
+    if (!resumen) return;
+    const { anexados, actualizados, eliminados, conservadosPorReal } = resumen;
     // Si se abre un periodo nuevo, el registro cambia en dos stores; «Deshacer» solo revierte los registros.
 
     // Los meses del archivo que ningún periodo cubre abren su propio periodo.
@@ -375,6 +378,8 @@ export function MRPApp() {
     const partes = [
       actualizados > 0 ? `${actualizados} actualizado${actualizados === 1 ? "" : "s"}` : "",
       anexados > 0 ? `${anexados} nuevo${anexados === 1 ? "" : "s"}` : "",
+      eliminados > 0 ? `${eliminados} quitado${eliminados === 1 ? "" : "s"}` : "",
+      conservadosPorReal > 0 ? `${conservadosPorReal} sin pronóstico (tienen real)` : "",
     ].filter(Boolean);
     mostrarAviso(
       `Importación lista: ${partes.join(" y ") || "sin cambios"}.` +
@@ -1014,6 +1019,7 @@ export function MRPApp() {
           abierto
           onCerrar={() => setModalImportar(false)}
           onImportar={alImportar}
+          actuales={registrosGuardados}
           mesesPeriodo={mesesPeriodo}
         />
       ) : null}

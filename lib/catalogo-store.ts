@@ -3,16 +3,6 @@ import { enlazarDocumento, guardar } from "./persistencia";
 import type { CampoTextoMRP, CatalogoMRP } from "./types";
 import { normalizarTexto } from "./utils";
 
-/**
- * Catálogo global de valores por campo (store externo).
- *
- * Sigue el mismo patrón que `lib/mrp-store.ts`: el estado vive fuera de React,
- * se persiste en `localStorage` en cada cambio y los componentes se suscriben
- * con `useSyncExternalStore`. Así, cuando el usuario escribe un valor inédito
- * (una refinería nueva, un propietario nuevo…), este queda disponible de
- * inmediato en los filtros y en el siguiente registro **sin recargar la página**.
- */
-
 /** Estado en memoria: copia profunda de la semilla para no mutar las constantes. */
 let estado: CatalogoMRP = clonar(CATALOGO_SEMILLA);
 
@@ -49,13 +39,6 @@ function establecer(siguiente: CatalogoMRP) {
   notificar();
 }
 
-/**
- * Aplica lo que llega de la base de datos.
- *
- * Lo guardado se **une** a la semilla, de forma que los catálogos base
- * (departamentos, refinerías, grupos línea, UM) nunca desaparecen aunque lo
- * guardado venga incompleto o de una versión anterior.
- */
 function aplicarRemoto(parseado: unknown) {
   try {
     if (!parseado || typeof parseado !== "object" || Array.isArray(parseado)) return;
@@ -121,10 +104,6 @@ export const catalogoStore = {
     return true;
   },
 
-  /**
-   * Registra de golpe todos los valores de texto de un registro.
-   * Se usa al guardar un alta o una edición desde el formulario.
-   */
   registrarVarios(valores: Partial<Record<CampoTextoMRP, string>>): void {
     const siguiente = clonar(estado);
     let cambiado = false;

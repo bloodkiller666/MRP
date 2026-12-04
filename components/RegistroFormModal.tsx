@@ -184,7 +184,9 @@ export function RegistroFormModal({
       tipoAplicacion: borrador.tipoAplicacion,
       grupoLinea: borrador.grupoLinea,
     });
-    const propio = (valor: string, deRegla: string) => (valor.trim() === deRegla ? "" : valor.trim());
+    // En las filas que vienen de un Excel no hay regla detrás: se guarda lo escrito.
+    const propio = (valor: string, deRegla: string) =>
+      !registro?.mezclaDelExcel && valor.trim() === deRegla ? "" : valor.trim();
 
     onGuardar({
       propietario: borrador.propietario.trim(),

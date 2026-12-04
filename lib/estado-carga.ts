@@ -1,12 +1,6 @@
 import type { StockRealMes } from "./abastecimiento";
 import type { MesKey } from "./types";
 
-/**
- * Qué datos ya se cargaron y cuáles faltan, mes a mes, para las cuatro fuentes que alimentan el MRP: la «Base de
- * datos» (corte de Seguimiento), las hojas RESUMEN (historial de cada materia prima), el stock real de Suministro
- * y el consumo de SAP (MB51).
- */
-
 export type EstadoMes = "cargado" | "provisional" | "falta" | "futuro";
 
 export interface FilaEstadoCarga {

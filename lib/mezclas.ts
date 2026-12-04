@@ -197,6 +197,7 @@ export function listaOtrosAditivos(texto: string): string[] {
  * Un valor escrito a mano nunca se pisa. Si no cambia nada, devuelve el mismo objeto.
  */
 export function conMezcla(registro: RegistroMRP): RegistroMRP {
+  if (registro.mezclaDelExcel) return registro;
   const regla = mezclaPorRegla(registro);
   const emulsion = registro.emulsion || regla.emulsion;
   const polimero = registro.polimero || regla.polimero;

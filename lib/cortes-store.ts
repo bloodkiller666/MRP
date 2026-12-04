@@ -3,14 +3,6 @@ import { esObjeto, normalizar } from "./mrp-store";
 import { enlazarDocumento, guardar } from "./persistencia";
 import type { MesKey, RegistroMRP } from "./types";
 
-/**
- * Cortes mensuales de Seguimiento (store externo, persistido en la base de datos).
- *
- * Cada mes se importa el libro «Consumo MP Asfaltos» de ese mes y su hoja «Base de datos» se guarda aquí
- * como una **foto**: el pronóstico tal como estaba en ese corte. Es independiente de los registros
- * actuales (`mrp-store`): importar un corte nunca toca la cartera vigente, y se ve en solo lectura.
- */
-
 export interface Corte {
   /** Mes del corte («2026-01»); es también su identificador. */
   mes: MesKey;

@@ -171,6 +171,9 @@ export function AbastecimientoView({ registros }: PropsAbastecimiento) {
         texto:
           `MB51 cargado: ${resultado.movimientos.toLocaleString("es-PE")} movimientos de ${Object.keys(resultado.consumos).length} materiales ` +
           `(${formatearFechaIso(resultado.desde)} al ${formatearFechaIso(resultado.hasta)}).` +
+          (resultado.otraUnidad.length > 0
+            ? ` No se sumaron salidas en unidades que no son de peso: ${resultado.otraUnidad.join(", ")}.`
+            : "") +
           (nuevosSinMateria.length > 0
             ? ` ${nuevosSinMateria.length} material${nuevosSinMateria.length === 1 ? "" : "es"} no está${nuevosSinMateria.length === 1 ? "" : "n"} asociado${nuevosSinMateria.length === 1 ? "" : "s"} a una materia prima (ver más abajo para agregarlos).`
             : ""),

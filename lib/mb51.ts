@@ -17,6 +17,8 @@ export interface ResultadoMb51 {
   movimientos: number;
   /** Filas de otra clase de movimiento o con una unidad que no se reconoce. */
   ignoradas: number;
+  /** Materiales con salidas 261/262 en una unidad que no es de peso (UN, GLN…): no se suman. */
+  otraUnidad: string[];
   /** Primera y última fecha de contabilización («AAAA-MM-DD»). */
   desde: string;
   hasta: string;
@@ -115,6 +117,7 @@ export async function parsearMb51(archivo: File): Promise<ResultadoMb51> {
   const consumos: Record<string, ConsumoSap> = {};
   let movimientos = 0;
   let ignoradas = 0;
+  const otraUnidad = new Set<string>();
   let desde = "";
   let hasta = "";
 
@@ -132,6 +135,7 @@ export async function parsearMb51(archivo: File): Promise<ResultadoMb51> {
     const tn = aToneladas(cantidad, String(fila[cUnidad] ?? ""));
     if (tn === null) {
       ignoradas += 1;
+      otraUnidad.add(`${String(fila[cTexto] ?? "").trim() || material} (${String(fila[cUnidad] ?? "").trim()})`);
       continue;
     }
 
@@ -146,5 +150,5 @@ export async function parsearMb51(archivo: File): Promise<ResultadoMb51> {
   }
 
   if (movimientos === 0) throw new Error("No se encontraron movimientos 261/262 con material, fecha y cantidad.");
-  return { consumos, archivo: archivo.name, movimientos, ignoradas, desde, hasta };
+  return { consumos, archivo: archivo.name, movimientos, ignoradas, otraUnidad: [...otraUnidad], desde, hasta };
 }

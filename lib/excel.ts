@@ -1,5 +1,7 @@
 import { CAMPOS_TEXTO, ETIQUETA_TOTAL, ETIQUETAS_CAMPO, ETIQUETAS_ESTADO } from "./constants";
-import { cumplimientoRegistro, resumirPeriodo, resumenPorCampo } from "./mrp-utils";
+import { normalizarConOriginal } from "./normalizar-mezcla";
+import { valorVisible } from "./valores-excel";
+import { cumplimientoRegistro, resumirPeriodo, resumenPorCampo, tieneReal } from "./mrp-utils";
 import {
   ALIAS_MES,
   claveMes,
@@ -182,6 +184,9 @@ function parsearTexto(valor: unknown): string {
     : texto;
 }
 
+/** Cantidad escrita como texto, admitiendo la unidad al final; otra cosa («2 CISTERNAS») no es una cantidad. */
+const TEXTO_NUMERICO = /^[\d\s.,()+-]*(?:(?:gln|gal|kg|tn|tm|und|%)\.?)?$/i;
+
 /** Cantidad de columnas reconocidas en una fila candidata a encabezado. */
 function contarReconocidas(fila: unknown[]): number {
   return fila.filter((celda) => mapearEncabezado(textoDeEncabezado(celda))).length;
@@ -340,6 +345,8 @@ export function mapearMatriz(
 
   const registros: RegistroMRP[] = [];
   let filasOmitidas = 0;
+  const traeMezcla = (["emulsion", "polimero", "aditivo"] as const).every((c) => activas.some((columna) => columna.campo === c));
+  const celdasConTexto: ResultadoImportacion["celdasConTexto"] = [];
 
   for (let fila = indiceEncabezado + 1; fila < matriz.length; fila++) {
     const celdas = matriz[fila] ?? [];
@@ -362,13 +369,20 @@ export function mapearMatriz(
       otrosAditivos: "",
       proyecciones: {},
       reales: {},
+      ...(traeMezcla ? { mezclaDelExcel: true } : {}),
     };
 
+    const textos: { columna: string; texto: string }[] = [];
+    const notas: Record<MesKey, string> = {};
     for (const columna of activas) {
       const campo = columna.campo as CampoDestino;
       const valor = celdas[columna.indice];
+      const esCantidad = campo.startsWith("real_") || campo.startsWith("pron_");
 
-      if (campo.startsWith("real_")) {
+      if (esCantidad && typeof valor === "string" && parsearTexto(valor) && !TEXTO_NUMERICO.test(valor.trim())) {
+        textos.push({ columna: columna.encabezadoOriginal, texto: valor.trim() });
+        if (campo.startsWith("pron_")) notas[campo.slice(5)] = valor.trim();
+      } else if (campo.startsWith("real_")) {
         const numero = parsearNumero(valor);
         if (numero !== undefined) registro.reales[campo.slice(5)] = numero;
       } else if (campo.startsWith("pron_")) {
@@ -383,11 +397,6 @@ export function mapearMatriz(
         }
       } else if (campo === "comentario") {
         registro.comentario = parsearTexto(valor) || undefined;
-      } else if (campo === "emulsion" || campo === "polimero" || campo === "aditivo" || campo === "tipoPen") {
-        // El Excel escribe 0 / «Pendiente» donde aún no hay mezcla: queda vacío para que mande la regla.
-        const texto = parsearTexto(valor);
-        const vacio = texto === "0" || /^(pendiente|por definir)$/i.test(texto);
-        registro[campo] = vacio ? "" : texto.replace(/^EMUL\s+(\d+)$/i, "EMUL-$1").toUpperCase();
       } else {
         registro[campo as CampoTextoMRP] = parsearTexto(valor);
       }
@@ -406,7 +415,10 @@ export function mapearMatriz(
       continue;
     }
 
-    registros.push(registro);
+    const normalizado = normalizarConOriginal(registro);
+    if (Object.keys(notas).length > 0) normalizado.enExcel = { ...normalizado.enExcel, meses: notas };
+    registros.push(normalizado);
+    for (const t of textos) celdasConTexto.push({ cliente: registro.cuenta, producto: registro.detalleProducto, ...t });
   }
 
   if (registros.length === 0) {
@@ -423,6 +435,7 @@ export function mapearMatriz(
     filasOmitidas,
     advertencias: [...new Set(advertencias)].slice(0, 6),
     nombreHoja,
+    celdasConTexto,
   };
 }
 
@@ -462,16 +475,18 @@ function construirHojaPrincipal(
 
   const filas = registros.map((registro) => {
     const fila: Record<string, string | number> = {};
-    for (const campo of CAMPOS_TEXTO) fila[ETIQUETAS_CAMPO[campo]] = registro[campo];
+    for (const campo of CAMPOS_TEXTO) fila[ETIQUETAS_CAMPO[campo]] = valorVisible(registro, campo);
     for (const mes of meses) {
       const pron = registro.proyecciones[mes];
       const real = registro.reales[mes];
+      const nota = registro.enExcel?.meses?.[mes];
       if (pron !== undefined) fila[`Pronóstico ${etiquetaMes(mes)}`] = pron;
+      else if (nota) fila[`Pronóstico ${etiquetaMes(mes)}`] = nota;
       if (real !== undefined) fila[`Real ${etiquetaMes(mes)}`] = real;
     }
     const c = cumplimientoRegistro(registro, meses);
     fila["Total demanda"] = c.demanda;
-    fila["Real + avance"] = c.real;
+    if (tieneReal(registro, meses)) fila["Real + avance"] = c.real;
     if (c.ratio !== null) fila["Cumplimiento"] = Number(c.ratio.toFixed(4));
     fila["Semáforo"] = ETIQUETAS_ESTADO[c.estado];
     if (registro.probabilidad !== undefined) fila["Probabilidad"] = registro.probabilidad;

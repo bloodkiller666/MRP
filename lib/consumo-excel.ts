@@ -3,6 +3,7 @@ import type { WorkBook, WorkSheet } from "xlsx";
 import { conciliarLibro, type ControlConciliacion } from "./conciliacion";
 import type { MesKey, RegistroMRP } from "./types";
 import { generarId, normalizarTexto } from "./utils";
+import { normalizarConOriginal } from "./normalizar-mezcla";
 
 /**
  * Lector del libro mensual «Consumo MP Asfaltos» (un archivo por mes: ENE 2026, FEB 2026…).
@@ -337,33 +338,6 @@ function seriesDeResumenes(XLSX: typeof import("xlsx"), libro: WorkBook, mesCort
 
 const encabezado = (v: unknown) => normalizarTexto(v);
 
-/** Valor de la emulsión como lo escribe el Excel («EMUL 05» → «EMUL-05»; 0 / pendiente → vacío). */
-function limpiarMezcla(v: unknown): string {
-  const t = String(v ?? "").trim();
-  if (t === "" || t === "0" || /^(pendiente|por definir)$/i.test(t)) return "";
-  return t.replace(/^EMUL\s+(\d+)$/i, "EMUL-$1").toUpperCase();
-}
-
-function emulsionDelExcel(v: unknown): string {
-  const t = limpiarMezcla(v);
-  return /^GENAMIN TAP/.test(t) ? "GENAMIN TAP" : t;
-}
-
-function polimeroDelExcel(v: unknown): string {
-  const t = limpiarMezcla(v);
-  if (/^SBS/.test(t)) return "SBS";
-  return t;
-}
-
-/** El Excel escribe en «Aditivo» lo que la app llama «Otros aditivos» (ITERTIX, AROMATICO, EVOTHERM…). */
-function otrosAditivosDelExcel(v: unknown): string {
-  const t = limpiarMezcla(v);
-  if (!t) return "";
-  if (/AROMATICO/.test(normalizarTexto(t).toUpperCase())) return "EXTRACTO AROMATICO";
-  if (/EVOTHERM/.test(t)) return "P25";
-  return t;
-}
-
 /** El último bloque de 12 encabezados «ene…dic» que tenga cifras: es el pronóstico del año. */
 function bloquePronostico(fila: unknown[], datos: unknown[][]): number | null {
   const inicios: number[] = [];
@@ -399,6 +373,7 @@ function registrosDeBaseDeDatos(XLSX: typeof import("xlsx"), libro: WorkBook, me
     emulsion: idx("emul"),
     polimero: idx("polimero"),
     aditivo: idx("aditivo"),
+    otrosAditivos: idx("otros aditivos"),
     aplicacion: idx("tipo aplicacion de emulsion", "tipo de aplicacion", "tipo aplicacion"),
     um: idx("um"),
   };
@@ -413,7 +388,10 @@ function registrosDeBaseDeDatos(XLSX: typeof import("xlsx"), libro: WorkBook, me
     return [];
   }
   const anio = mes.slice(0, 4);
-  const texto = (f: unknown[], i: number) => (i < 0 ? "" : String(f[i] ?? "").replace(/\s+/g, " ").trim());
+  const texto = (f: unknown[], i: number) => {
+    const t = i < 0 ? "" : String(f[i] ?? "").replace(/\s+/g, " ").trim();
+    return t.startsWith("#") ? "" : t;
+  };
 
   const registros: RegistroMRP[] = [];
   let omitidas = 0;
@@ -429,7 +407,7 @@ function registrosDeBaseDeDatos(XLSX: typeof import("xlsx"), libro: WorkBook, me
       const v = f[inicio + k];
       if (esNumero(v) && v > 0) proyecciones[`${anio}-${String(k + 1).padStart(2, "0")}`] = Math.round(v * 100) / 100;
     }
-    registros.push({
+    registros.push(normalizarConOriginal({
       id: generarId(),
       propietario: texto(f, c.propietario),
       departamento: texto(f, c.departamento),
@@ -440,14 +418,15 @@ function registrosDeBaseDeDatos(XLSX: typeof import("xlsx"), libro: WorkBook, me
       refineria: texto(f, c.refineria),
       unidadMedida: texto(f, c.um).toUpperCase(),
       tipoAplicacion: texto(f, c.aplicacion),
-      tipoPen: limpiarMezcla(f[c.tipoPen]),
-      emulsion: emulsionDelExcel(f[c.emulsion]),
-      polimero: polimeroDelExcel(f[c.polimero]),
-      aditivo: "",
-      otrosAditivos: otrosAditivosDelExcel(f[c.aditivo]),
+      tipoPen: texto(f, c.tipoPen),
+      emulsion: texto(f, c.emulsion),
+      polimero: texto(f, c.polimero),
+      aditivo: texto(f, c.aditivo),
+      otrosAditivos: texto(f, c.otrosAditivos),
       proyecciones,
       reales: {},
-    });
+      mezclaDelExcel: true,
+    }));
   }
   if (omitidas > 0) avisos.push(`«Base de datos»: ${omitidas} fila(s) sin cliente ni producto se omitieron.`);
   return registros;

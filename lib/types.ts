@@ -20,6 +20,14 @@ export interface Periodo {
  */
 export type CantidadesMes = Record<MesKey, number | undefined>;
 
+/** Textos originales del Excel de un registro. */
+export interface ValoresExcel {
+  /** Columnas de mezcla cuyo nombre se unificó para calcular. */
+  textos?: Partial<Record<CampoTextoMRP, string>>;
+  /** Celdas de pronóstico con texto en vez de cantidad: se muestran y no suman. */
+  meses?: Record<MesKey, string>;
+}
+
 /** Registro individual: un cliente + producto asignado a un vendedor. */
 export interface RegistroMRP {
   id: string;
@@ -44,6 +52,10 @@ export interface RegistroMRP {
   aditivo: string;
   /** Otros aditivos que lleve el producto (texto libre, p. ej. ITERTIX). */
   otrosAditivos: string;
+  /** La mezcla viene de un Excel que trae sus columnas: los vacíos son «no lleva» y las reglas no los rellenan. */
+  mezclaDelExcel?: boolean;
+  /** Lo que decía el Excel donde la app calcula con otro valor (ver `lib/valores-excel.ts`). */
+  enExcel?: ValoresExcel;
   /** Pronóstico de demanda por mes. */
   proyecciones: CantidadesMes;
   /** Despacho real (meses cerrados) + avance (mes en curso). */
@@ -64,7 +76,7 @@ export interface RegistroMRP {
 }
 
 /** Campos de texto editables de un registro. */
-export type CampoTextoMRP = Exclude<keyof RegistroMRP, "id" | "proyecciones" | "reales" | "realesSemana" | "probabilidad" | "comentario">;
+export type CampoTextoMRP = Exclude<keyof RegistroMRP, "id" | "proyecciones" | "reales" | "realesSemana" | "mezclaDelExcel" | "enExcel" | "probabilidad" | "comentario">;
 
 /**
  * Columnas de datos que el usuario puede **ocultar** para despejar la vista.
@@ -130,4 +142,6 @@ export interface ResultadoImportacion {
   advertencias: string[];
   /** Nombre de la hoja utilizada. */
   nombreHoja: string;
+  /** Celdas de cantidad que traen texto: no se importan y se muestran para corregirlas. */
+  celdasConTexto: { cliente: string; producto: string; columna: string; texto: string }[];
 }

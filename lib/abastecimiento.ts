@@ -1,18 +1,5 @@
 import type { MesKey } from "./types";
 
-/**
- * MRP de materia prima (MP): stock, consumo, ingresos y compras sugeridas.
- *
- * Es la lógica de las hojas «RESUMEN …» del Excel de consumo de MP, una por materia prima:
- *
- *   Stock final del mes = Stock inicial + Ingresos − Consumo
- *
- * con el consumo real tomado de SAP (MB51, clases 261 − 262) y, para los meses que aún no
- * cierran, proyectado con la demanda de esta app × la Tasa de conversiones.
- *
- * Este archivo no depende de React ni del navegador: se puede probar solo.
- */
-
 export interface Proveedor {
   id: string;
   nombre: string;
@@ -78,10 +65,6 @@ export interface StockRealMes {
 export const MES_INICIO: MesKey = "2026-01";
 /** Enero 2026 a junio 2027: alcanza para cubrir los plazos de entrega de importación (hasta 95 días). */
 export const CANTIDAD_MESES = 18;
-
-/* -------------------------------------------------------------------------- */
-/*  Fechas (por mes, sin depender de la zona horaria)                           */
-/* -------------------------------------------------------------------------- */
 
 const indiceAbsoluto = (clave: MesKey) => Number(clave.slice(0, 4)) * 12 + Number(clave.slice(5, 7)) - 1;
 
@@ -152,20 +135,9 @@ export interface FilaMes {
   quiebreInevitable: boolean;
   /** Stock real medido para este mes, si lo hay. */
   stockReal?: StockRealMes;
-  /**
-   * Con stock real de cierre: lo que sobró (+) o faltó (−) respecto de inicial + ingresos − consumo cuando el
-   * consumo deducido saldría negativo (ingresos sin anotar, p. ej.). 0 si todo cuadra.
-   */
   ajusteStock: number;
 }
 
-/**
- * Qué tan firme es el stock del que parte el plan:
- * - `cierre`: parte de un cierre de mes medido (el del mes anterior) y no hay una medición más nueva.
- * - `provisional`: hay una medición a la fecha, posterior al último cierre, que aún puede cambiar. El plan no la
- *   usa para fijar el stock (parte del cierre y proyecta el mes en curso), así que conviene contrastarla.
- * - `sin-medicion`: no hay un cierre del mes anterior: el stock es el que arrastra el modelo.
- */
 export type EstadoBaseStock = "cierre" | "provisional" | "sin-medicion";
 
 export interface BaseStock {
@@ -397,8 +369,6 @@ export function calcularPlan({ mp, consumoSap, mesesConSap, consumoPronosticado,
     }
   });
 
-  // Medición provisional: se contrasta con lo que el modelo esperaba a esa fecha (consumo del mes prorrateado por
-  // días, solo si el mes no tiene ingresos programados, porque no se sabe cuándo llegarían).
   if (baseStock.provisional) {
     const p = baseStock.provisional;
     const i = meses.indexOf(p.fecha.slice(0, 7));

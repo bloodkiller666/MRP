@@ -5,10 +5,12 @@ import { Fragment, useMemo, useRef, useState } from "react";
 
 import { ETIQUETAS_CAMPO } from "@/lib/constants";
 import { EXTENSIONES_ACEPTADAS, parsearArchivoMRP } from "@/lib/excel";
-import { formatearNumero, inicioDeReferencia } from "@/lib/mrp-utils";
+import { combinarRegistros, type OpcionesImportacion } from "@/lib/mrp-store";
+import { formatearDecimal, inicioDeReferencia } from "@/lib/mrp-utils";
 import { etiquetaMesAnio, ordenarMeses } from "@/lib/periodos";
 import type { CampoDestino, CampoTextoMRP, MesKey, RegistroMRP, ResultadoImportacion } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { resumirDiferencias } from "@/lib/valores-excel";
 
 import { Boton } from "./ui/Boton";
 import { Modal } from "./ui/Modal";
@@ -17,7 +19,9 @@ interface PropsModalImportacion {
   abierto: boolean;
   onCerrar: () => void;
   /** Combina los registros con la tabla: actualiza los que ya existen y anexa los nuevos. */
-  onImportar: (registros: RegistroMRP[], origen: { archivo: string; hoja: string }) => void;
+  onImportar: (registros: RegistroMRP[], origen: { archivo: string; hoja: string }, opciones: OpcionesImportacion) => void;
+  /** Registros que ya tiene la tabla, para anticipar qué cambiará. */
+  actuales: RegistroMRP[];
   /** Meses del periodo activo: sirven para ubicar el año de los meses escritos sin año («Oct»). */
   mesesPeriodo: MesKey[];
 }
@@ -32,7 +36,7 @@ function etiquetaDestino(campo: CampoDestino): string {
 }
 
 /** Modal de importación: lee `.xlsx`/`.xls`/`.csv` y previsualiza antes de anexar. */
-export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }: PropsModalImportacion) {
+export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo, actuales }: PropsModalImportacion) {
   const [resultado, setResultado] = useState<ResultadoImportacion | null>(null);
   const [nombreArchivo, setNombreArchivo] = useState("");
   const [cargando, setCargando] = useState(false);
@@ -41,10 +45,12 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
   /** Meses marcados por el usuario; `null` = la selección por defecto. */
   const [mesesElegidos, setMesesElegidos] = useState<MesKey[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [igualar, setIgualar] = useState(false);
 
   const reiniciar = () => {
     setResultado(null);
     setMesesElegidos(null);
+    setIgualar(false);
     setNombreArchivo("");
     setError(null);
     setCargando(false);
@@ -76,7 +82,11 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
 
   const confirmar = () => {
     if (!resultado) return;
-    onImportar(registrosAImportar, { archivo: nombreArchivo, hoja: resultado.nombreHoja });
+    onImportar(
+      registrosAImportar,
+      { archivo: nombreArchivo, hoja: resultado.nombreHoja },
+      { mesesPronostico, igualar: puedeIgualar && igualar },
+    );
     cerrar();
   };
 
@@ -111,6 +121,8 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
     const activos = new Set(mesesActivos);
     const reducir = (cantidades: RegistroMRP["proyecciones"]) =>
       Object.fromEntries(Object.entries(cantidades).filter(([mes]) => activos.has(mes)));
+    const reducirNotas = (notas: Record<MesKey, string>) =>
+      Object.fromEntries(Object.entries(notas).filter(([mes]) => activos.has(mes)));
     const lista: RegistroMRP[] = [];
     for (const registro of resultado?.registros ?? []) {
       const proyecciones = reducir(registro.proyecciones);
@@ -118,10 +130,31 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
       const teniaDatos = Object.keys(registro.proyecciones).length + Object.keys(registro.reales).length > 0;
       const quedanDatos = Object.keys(proyecciones).length + Object.keys(reales).length > 0;
       if (teniaDatos && !quedanDatos) continue;
-      lista.push({ ...registro, proyecciones, reales });
+      const notas = registro.enExcel?.meses && reducirNotas(registro.enExcel.meses);
+      lista.push({ ...registro, proyecciones, reales, ...(notas ? { enExcel: { ...registro.enExcel, meses: notas } } : {}) });
     }
     return lista;
   })();
+
+  // Columnas de pronóstico que manda el archivo: las marcadas y las que vienen vacías.
+  const inicio = mesesPeriodo[0] ? inicioDeReferencia(mesesPeriodo[0]) : "";
+  const mesesPronostico = (resultado?.mapeo ?? [])
+    .filter((c) => !c.duplicada && c.campo?.startsWith("pron_"))
+    .map((c) => (c.campo as string).slice(5))
+    .filter((mes) => (mesesArchivo.includes(mes) ? mesesActivos.includes(mes) : mes >= inicio));
+  const puedeIgualar = mesesPronostico.length > 0 && actuales.length > 0;
+  const previsto = puedeIgualar ? combinarRegistros(actuales, registrosAImportar, { mesesPronostico, igualar }) : null;
+  const ausentes = puedeIgualar
+    ? actuales.length - combinarRegistros(actuales, registrosAImportar, { mesesPronostico }).actualizados
+    : 0;
+
+  /** Suma de pronóstico por unidad y mes de lo que se va a importar, para cotejar con el Excel. */
+  const unidades = [...new Set(registrosAImportar.map((r) => r.unidadMedida || "s/UM"))].sort();
+  const mesesConTotal = ordenarMeses(mesesActivos);
+  const total = (unidad: string, mes: MesKey) =>
+    registrosAImportar.reduce((suma, r) => suma + ((r.unidadMedida || "s/UM") === unidad ? (r.proyecciones[mes] ?? 0) : 0), 0);
+
+  const diferencias = resumirDiferencias(registrosAImportar);
 
   const mesesPrevia = mesesActivos.length > 0 ? ordenarMeses(mesesActivos).slice(0, 6) : mesesArchivo.slice(0, 6);
   const traeReal = registrosAImportar.some((registro) => Object.keys(registro.reales).length > 0);
@@ -133,7 +166,7 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
       abierto={abierto}
       onCerrar={cerrar}
       titulo="Importar Excel"
-      descripcion="Si una fila ya existe (mismo vendedor, cliente, producto y UM) se completan sus meses de pronóstico y real; si es nueva, se anexa. No se borra nada."
+      descripcion="Si una fila ya existe (mismo vendedor, cliente, producto, proyecto y UM) se actualiza con lo del archivo; si es nueva, se anexa."
       tamano="lg"
       pie={
         <>
@@ -235,6 +268,83 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
               </ul>
             ) : null}
 
+            {resultado.celdasConTexto.length > 0 ? (
+              <div className="rounded-md border border-bad-line bg-bad-soft px-3 py-2 text-xs text-ink">
+                <p className="font-semibold text-bad">
+                  {resultado.celdasConTexto.length} celda(s) de cantidad traen texto y no se importan. Corríjalas en el Excel:
+                </p>
+                <ul className="mt-1 max-h-32 overflow-y-auto">
+                  {resultado.celdasConTexto.map((c, i) => (
+                    <li key={i}>
+                      {c.cliente || "(sin cliente)"} · {c.producto || "(sin producto)"} · {c.columna}: «{c.texto}»
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {diferencias.length > 0 ? (
+              <details className="rounded-md border border-line px-3 py-2 text-xs text-ink">
+                <summary className="cursor-pointer font-semibold">
+                  {diferencias.length} nombre(s) del Excel se calculan con otro valor
+                </summary>
+                <p className="mt-1 text-ink-3">
+                  La tabla muestra lo que dice el Excel. «0», «#N/A», «#N/D» y «Pendiente» en estas columnas se dejan
+                  vacíos: no son un dato.
+                </p>
+                <div className="mt-2 max-h-56 overflow-auto">
+                  <table aria-label="Diferencias con el Excel" className="w-full">
+                    <thead className="text-left">
+                      <tr>
+                        {["Columna", "En el Excel", "Se calcula como", "Filas", "Motivo"].map((titulo) => (
+                          <th key={titulo} className="rotulo px-1.5 py-1 text-ink-2">{titulo}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diferencias.map((d) => (
+                        <tr key={[d.columna, d.excel, d.calculo].join("|")} className="border-t border-line align-top">
+                          <td className="px-1.5 py-1">{d.columna}</td>
+                          <td className="px-1.5 py-1">{d.excel || "(vacío)"}</td>
+                          <td className="px-1.5 py-1 font-medium">{d.calculo || "(nada)"}</td>
+                          <td className="num px-1.5 py-1 text-right">{d.filas}</td>
+                          <td className="px-1.5 py-1 text-ink-3">{d.motivo}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ) : null}
+
+            {puedeIgualar ? (
+              <fieldset className="rounded-md border border-line px-3 py-2 text-sm text-ink">
+                <legend className="rotulo px-1 text-ink-2">Qué hacer con lo que ya hay</legend>
+                <label className="flex cursor-pointer items-start gap-2 py-1">
+                  <input type="radio" name="modo-importacion" checked={!igualar} onChange={() => setIgualar(false)} className="mt-1 accent-[var(--accent)]" />
+                  <span>
+                    Combinar
+                    <span className="block text-xs text-ink-3">
+                      Actualiza y anexa.
+                      {ausentes > 0 ? ` ${ausentes} fila(s) de la app no están en el archivo y se conservan: los totales no serán iguales a los del Excel.` : ""}
+                    </span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2 py-1">
+                  <input type="radio" name="modo-importacion" checked={igualar} onChange={() => setIgualar(true)} className="mt-1 accent-[var(--accent)]" />
+                  <span>
+                    Dejar igual que el Excel
+                    <span className="block text-xs text-ink-3">
+                      Manda el archivo. Las filas que no trae se quitan, salvo las que tienen real cargado (quedan sin pronóstico).
+                      {igualar && previsto
+                        ? ` Se quitarán ${previsto.eliminados} y se conservarán ${previsto.conservadosPorReal} por tener real.`
+                        : ""}
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+            ) : null}
+
             {mesesArchivo.length > 0 ? (
               <div>
                 <h3 className="rotulo mb-2 text-ink-2">Meses a importar</h3>
@@ -263,6 +373,34 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
                   Se marcan por defecto los meses del periodo activo y los 12 anteriores (estos se ven como referencia).
                   Marca otros para cargar más histórico.
                 </p>
+              </div>
+            ) : null}
+
+            {mesesConTotal.length > 0 && unidades.length > 0 ? (
+              <div>
+                <h3 className="rotulo mb-2 text-ink-2">Totales de pronóstico a importar (cotéjelos con el Excel)</h3>
+                <div className="max-h-56 overflow-auto rounded-md border border-line">
+                  <table aria-label="Totales a importar" className="w-full text-xs">
+                    <thead className="bg-surface-2 text-left">
+                      <tr>
+                        <th className="rotulo px-2.5 py-1.5 text-ink-2">Mes</th>
+                        {unidades.map((u) => (
+                          <th key={u} className="rotulo px-2.5 py-1.5 text-right text-ink-2">{u}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mesesConTotal.map((mes) => (
+                        <tr key={mes} className="border-t border-line">
+                          <td className="px-2.5 py-1">{etiquetaMesAnio(mes)}</td>
+                          {unidades.map((u) => (
+                            <td key={u} className="num px-2.5 py-1 text-right">{total(u, mes).toLocaleString("es-PE", { maximumFractionDigits: 2 })}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ) : null}
 
@@ -320,10 +458,10 @@ export function ExcelImportModal({ abierto, onCerrar, onImportar, mesesPeriodo }
                         <td className="px-2.5 py-1.5">{registro.unidadMedida || "—"}</td>
                         {mesesPrevia.map((mes) => (
                           <Fragment key={mes}>
-                            <td className="num px-2.5 py-1.5 text-right">{formatearNumero(registro.proyecciones[mes])}</td>
+                            <td className="num px-2.5 py-1.5 text-right">{formatearDecimal(registro.proyecciones[mes])}</td>
                             {traeReal ? (
                               <td className="num px-2.5 py-1.5 text-right text-accent">
-                                {formatearNumero(registro.reales[mes])}
+                                {formatearDecimal(registro.reales[mes])}
                               </td>
                             ) : null}
                           </Fragment>

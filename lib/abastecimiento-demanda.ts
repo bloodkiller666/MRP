@@ -24,8 +24,11 @@ export interface DemandaEnCisternas {
  * «Otros aditivos» admite varios por registro («T1000, T2000»).
  */
 export function pesoDeConsumo(registro: RegistroMRP, campo: ReglaDemandaCampo, valor: string): number {
-  if (campo === "otrosAditivos") return listaOtrosAditivos(registro.otrosAditivos).includes(valor.toUpperCase()) ? 1 : 0;
-  if (registro[campo] !== valor) return 0;
+  const enOtros = () => listaOtrosAditivos(registro.otrosAditivos).includes(listaOtrosAditivos(valor)[0] ?? "");
+  if (campo === "otrosAditivos") return enOtros() ? 1 : 0;
+  // El aceite de palma va en «otros aditivos» cuando el principal ya es el epoxidado.
+  const comoSegundo = campo === "aditivo" && enOtros();
+  if (registro[campo] !== valor && !comoSegundo) return 0;
   const fraccion = fraccionEmul01(registro.detalleProducto);
   if (fraccion === null) return 1;
   if (campo === "emulsion" && valor === "EMUL-01") return fraccion;

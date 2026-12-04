@@ -1,13 +1,16 @@
 import { ETIQUETAS_CAMPO, ETIQUETAS_ESTADO, REGLA_ESTADO } from "./constants";
 import {
   cumplimientoRegistro,
+  formatearDecimal,
   formatearNumero,
   formatearPorcentaje,
   resumenPorUnidad,
   resumirPeriodo,
+  tieneReal,
   totalesPorUnidad,
 } from "./mrp-utils";
 import { abarcaVariosAnios, etiquetaMes, etiquetaMesAnio, etiquetaRango } from "./periodos";
+import { valorVisible } from "./valores-excel";
 import type { CampoTextoMRP, ColumnaTabla, EstadoCumplimiento, MesKey, RegistroMRP } from "./types";
 
 /**
@@ -166,13 +169,13 @@ export async function construirPdfMRP({
   const cuerpo = registros.map((registro) => {
     const c = cumplimientoRegistro(registro, meses);
     return [
-      ...columnasTexto.map((campo) => registro[campo]),
+      ...columnasTexto.map((campo) => valorVisible(registro, campo)),
       ...meses.flatMap((mes) => [
-        registro.proyecciones[mes] === undefined ? "" : formatearNumero(registro.proyecciones[mes]),
-        registro.reales[mes] === undefined ? "" : formatearNumero(registro.reales[mes]),
+        registro.proyecciones[mes] === undefined ? (registro.enExcel?.meses?.[mes] ?? "") : formatearDecimal(registro.proyecciones[mes]),
+        registro.reales[mes] === undefined ? "" : formatearDecimal(registro.reales[mes]),
       ]),
-      formatearNumero(c.demanda),
-      c.estado === "sin-real" ? "" : formatearNumero(c.real),
+      formatearDecimal(c.demanda),
+      tieneReal(registro, meses) ? formatearDecimal(c.real) : "",
       c.ratio === null ? ETIQUETAS_ESTADO[c.estado] : formatearPorcentaje(c.ratio),
     ];
   });
@@ -201,11 +204,11 @@ export async function construirPdfMRP({
       porUnidad.length > 1 ? `TOTAL ${unidad}` : "TOTAL",
       ...Array.from({ length: Math.max(columnasTexto.length - 1, 0) }, () => ""),
       ...meses.flatMap((mes) => [
-        formatearNumero(r.porMes[mes].demanda),
-        r.porMes[mes].conReal ? formatearNumero(r.porMes[mes].real) : "",
+        formatearDecimal(r.porMes[mes].demanda),
+        r.porMes[mes].conReal ? formatearDecimal(r.porMes[mes].real) : "",
       ]),
-      formatearNumero(r.demanda),
-      r.ratio === null ? "" : formatearNumero(r.real),
+      formatearDecimal(r.demanda),
+      r.ratio === null ? "" : formatearDecimal(r.real),
       formatearPorcentaje(r.ratio),
     ]),
     theme: "grid",

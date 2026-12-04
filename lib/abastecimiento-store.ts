@@ -306,11 +306,15 @@ export const abastecimientoStore = {
     cambiarMateria(id, (mp) => ({ ...mp, consumoManual: conValor(mp.consumoManual, mes, tn) }));
   },
 
-  /** Reemplaza el consumo de los códigos que trae el archivo; los demás se conservan. */
+  /** Actualiza, de cada código del archivo, los meses que trae; los demás meses y códigos se conservan. */
   importarMb51(resultado: ResultadoMb51): void {
+    const consumosSap = { ...estado.consumosSap };
+    for (const [codigo, consumo] of Object.entries(resultado.consumos)) {
+      consumosSap[codigo] = { nombre: consumo.nombre, meses: { ...consumosSap[codigo]?.meses, ...consumo.meses } };
+    }
     establecer({
       ...estado,
-      consumosSap: { ...estado.consumosSap, ...resultado.consumos },
+      consumosSap,
       mb51: {
         archivo: resultado.archivo,
         desde: resultado.desde,

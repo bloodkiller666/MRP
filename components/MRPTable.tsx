@@ -7,14 +7,16 @@ import { CAMPOS_TEXTO, ETIQUETAS_CAMPO, TIPOS_APLICACION, UNIDADES_MEDIDA } from
 import { ADITIVOS, EMULSIONES, POLIMEROS, TIPOS_PEN } from "@/lib/mezclas";
 import {
   cumplimientoRegistro,
-  formatearNumero,
+  formatearDecimal,
   resumenPorUnidad,
   resumirPeriodo,
+  tieneReal,
   type ResumenPeriodo,
 } from "@/lib/mrp-utils";
 import { abarcaVariosAnios, anioDeMes, etiquetaMes, nombreMes } from "@/lib/periodos";
 import type { CampoTextoMRP, ColumnaTabla, EstadoCumplimiento, MesKey, RegistroMRP } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { diferenciaConExcel, explicarDiferencia } from "@/lib/valores-excel";
 
 import { EditableCell } from "./EditableCell";
 import { useSoloLectura } from "./ui/SoloLectura";
@@ -63,7 +65,7 @@ const ANCHO_TEXTO: Partial<Record<CampoTextoMRP, string>> = {
   grupoLinea: "max-w-[10rem]",
   refineria: "max-w-[8rem]",
   emulsion: "max-w-[8rem]",
-  polimero: "max-w-[5rem]",
+  polimero: "max-w-[11rem]",
   aditivo: "max-w-[10rem]",
   otrosAditivos: "max-w-[10rem]",
   tipoPen: "max-w-[8rem]",
@@ -336,11 +338,16 @@ export function MRPTable({
                     const claseBorde =
                       indice === 0 ? cn("border-l-[3px]", bordeEstado(c.estado)) : undefined;
 
+                    const diferencia = diferenciaConExcel(registro, campo);
+                    const mostrar = diferencia
+                      ? { texto: diferencia.excel, aviso: explicarDiferencia(diferencia) }
+                      : undefined;
                     const listaMezcla = LISTA_MEZCLA[campo];
                     if (listaMezcla) {
                       return (
                         <EditableCell
                           key={campo}
+                          mostrar={mostrar}
                           valor={registro[campo]}
                           tipo="select"
                           opciones={["", ...unirOpciones(listaMezcla, registro[campo])]}
@@ -357,6 +364,7 @@ export function MRPTable({
                       return (
                         <EditableCell
                           key={campo}
+                          mostrar={mostrar}
                           valor={registro[campo]}
                           tipo="select"
                           opciones={
@@ -375,6 +383,7 @@ export function MRPTable({
                     return (
                       <EditableCell
                         key={campo}
+                        mostrar={mostrar}
                         valor={registro[campo]}
                         tipo="texto"
                         anchoTexto={ANCHO_TEXTO[campo]}
@@ -390,19 +399,20 @@ export function MRPTable({
                       referencia={mes.referencia}
                       pron={registro.proyecciones[mes.key]}
                       real={registro.reales[mes.key]}
+                      nota={registro.enExcel?.meses?.[mes.key]}
                       alGuardarPron={(valor) => alActualizarProyeccion(registro.id, mes.key, valor)}
                       alGuardarReal={(valor) => alActualizarReal(registro.id, mes.key, valor)}
                     />
                   ))}
 
                   <td className={cn(CELDA_CIERRE, POS_DEMANDA, "num border-l text-right font-semibold")}>
-                    {formatearNumero(c.demanda)}
+                    {formatearDecimal(c.demanda)}
                   </td>
                   <td className={cn(CELDA_CIERRE, POS_REAL, "num text-right font-semibold")}>
-                    {c.estado === "sin-real" ? (
+                    {!tieneReal(registro, meses) ? (
                       <span className="font-normal text-ink-3">–</span>
                     ) : (
-                      formatearNumero(c.real)
+                      formatearDecimal(c.real)
                     )}
                   </td>
                   <td className={cn(CELDA_CIERRE, POS_CUMPL)}>
@@ -491,6 +501,15 @@ export function MRPTable({
                 <EstadoPastilla estado={c.estado} ratio={c.ratio} />
               </div>
 
+              {mesesVisibles.map((mes) => {
+                const nota = registro.enExcel?.meses?.[mes.key];
+                return nota && registro.proyecciones[mes.key] === undefined ? (
+                  <p key={mes.key} className="mt-1 text-xs text-warn">
+                    {mes.label}: el Excel dice «{nota}» (no suma)
+                  </p>
+                ) : null;
+              })}
+
               <dl
                 className="mt-3 grid gap-x-3 gap-y-1 overflow-x-auto text-xs"
                 style={{ gridTemplateColumns: `auto repeat(${mesesVisibles.length}, minmax(3.25rem, 1fr))` }}
@@ -505,14 +524,14 @@ export function MRPTable({
                 <dt className="text-ink-3">Pronóstico</dt>
                 {mesesVisibles.map((mes) => (
                   <dd key={mes.key} className="num text-right text-ink">
-                    {formatearNumero(registro.proyecciones[mes.key])}
+                    {formatearDecimal(registro.proyecciones[mes.key])}
                   </dd>
                 ))}
 
                 <dt className="text-ink-3">Real</dt>
                 {mesesVisibles.map((mes) => (
                   <dd key={mes.key} className="num text-right text-ink">
-                    {formatearNumero(registro.reales[mes.key])}
+                    {formatearDecimal(registro.reales[mes.key])}
                   </dd>
                 ))}
               </dl>
@@ -521,12 +540,12 @@ export function MRPTable({
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex justify-between text-xs">
                     <span className="text-ink-3">
-                      Demanda <span className="num font-semibold text-ink">{formatearNumero(c.demanda)}</span>
+                      Demanda <span className="num font-semibold text-ink">{formatearDecimal(c.demanda)}</span>
                     </span>
                     <span className="text-ink-3">
                       Real{" "}
                       <span className="num font-semibold text-ink">
-                        {c.estado === "sin-real" ? "–" : formatearNumero(c.real)}
+                        {tieneReal(registro, meses) ? formatearDecimal(c.real) : "–"}
                       </span>
                     </span>
                   </div>
@@ -575,6 +594,11 @@ export function MRPTable({
           <kbd className="font-sans font-semibold">Esc</kbd> cancela
         </span>
         <span>Cumplimiento = (real + avance) ÷ demanda de los meses con real</span>
+        {registros.some((r) => r.enExcel) ? (
+          <span className="hidden md:inline">
+            Texto subrayado = como figura en el Excel; pase el cursor para ver qué toma el cálculo.
+          </span>
+        ) : null}
         {hayVariasUM ? (
           <span className="text-ink-2">
             Totales separados por unidad de medida ({porUnidad.map((u) => u.unidad).join(" y ")}): no se suman entre
@@ -673,6 +697,7 @@ function FragmentoMes({
   referencia,
   pron,
   real,
+  nota,
   alGuardarPron,
   alGuardarReal,
 }: {
@@ -680,6 +705,8 @@ function FragmentoMes({
   referencia?: boolean;
   pron: number | undefined;
   real: number | undefined;
+  /** Texto que traía el Excel en vez de la cantidad. */
+  nota?: string;
   alGuardarPron: (valor?: number) => void;
   alGuardarReal: (valor?: number) => void;
 }) {
@@ -687,6 +714,12 @@ function FragmentoMes({
     <>
       <EditableCell
         valor={pron}
+        anchoTexto="max-w-[8rem]"
+        mostrar={
+          pron === undefined && nota
+            ? { texto: nota, aviso: `En el Excel: «${nota}». No es una cantidad, por eso no suma.`, alerta: true }
+            : undefined
+        }
         tipo="numero"
         alineacion="derecha"
         className={cn("border-l border-line-strong", referencia && "bg-surface-2/70")}
@@ -754,10 +787,10 @@ function FilaPie({
         />
       ))}
       <td style={sticky} className={cn(PIE_CIERRE, POS_DEMANDA, "num border-l text-right font-semibold")}>
-        {formatearNumero(resumen.demanda)}
+        {formatearDecimal(resumen.demanda)}
       </td>
       <td style={sticky} className={cn(PIE_CIERRE, POS_REAL, "num text-right font-semibold")}>
-        {resumen.ratio === null ? "–" : formatearNumero(resumen.real)}
+        {resumen.ratio === null ? "–" : formatearDecimal(resumen.real)}
       </td>
       <td style={sticky} className={cn(PIE_CIERRE, POS_CUMPL)}>
         <EstadoPastilla estado={resumen.estado} ratio={resumen.ratio} className="bg-surface" />
@@ -783,10 +816,10 @@ function TotalesMes({
   return (
     <>
       <td style={{ bottom: inferior }} className={cn(base, "border-l text-chrome-ink")}>
-        {formatearNumero(demanda)}
+        {formatearDecimal(demanda)}
       </td>
       <td style={{ bottom: inferior }} className={cn(base, "text-chrome-ink-2")}>
-        {conReal ? formatearNumero(real) : "–"}
+        {conReal ? formatearDecimal(real) : "–"}
       </td>
     </>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { formatearNumero } from "@/lib/mrp-utils";
+import { formatearDecimal } from "@/lib/mrp-utils";
 import { cn, parsearNumero } from "@/lib/utils";
 
 import { useSoloLectura } from "./ui/SoloLectura";
@@ -26,6 +26,8 @@ interface CeldaEditableProps {
   /** Clase de ancho máximo del texto (se trunca con «…»). */
   anchoTexto?: string;
   className?: string;
+  /** Texto que se muestra en lugar del valor (lo que dice el Excel); `aviso` explica la diferencia. */
+  mostrar?: { texto: string; aviso: string; alerta?: boolean };
 }
 
 /**
@@ -47,6 +49,7 @@ export function EditableCell({
   titulo = "Doble clic para editar",
   anchoTexto = "max-w-[18rem]",
   className,
+  mostrar,
 }: CeldaEditableProps) {
   const soloLectura = useSoloLectura();
   const [editando, setEditando] = useState(false);
@@ -170,7 +173,7 @@ export function EditableCell({
           iniciarEdicion();
         }
       }}
-      title={titulo}
+      title={mostrar?.aviso ?? titulo}
       className={cn(
         "cursor-cell border-b border-line px-3 py-2 text-[13px] text-ink outline-none transition-colors",
         "hover:bg-accent-soft focus-visible:bg-accent-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
@@ -178,10 +181,20 @@ export function EditableCell({
         className,
       )}
     >
-      {sinValor ? (
+      {mostrar ? (
+        <span
+          className={cn(
+            "inline-block truncate align-middle underline decoration-dotted underline-offset-4",
+            mostrar.alerta ? "text-warn" : "decoration-ink-3",
+            anchoTexto,
+          )}
+        >
+          {mostrar.texto || "—"}
+        </span>
+      ) : sinValor ? (
         <span className="text-ink-3">{vacio ?? (derecha ? "–" : "—")}</span>
       ) : tipo === "numero" ? (
-        formatearNumero(valor as number)
+        formatearDecimal(valor as number)
       ) : insignia ? (
         <span
           className={cn(
