@@ -1,0 +1,23 @@
+import { it, expect } from "vitest";
+import { parsearNumero as p } from "@/lib/utils";
+it("n", () => {
+  expect(p("8000 + 4000")).toBeUndefined();
+  expect(p("2 CISTERNAS")).toBeUndefined();
+  expect(p("10x")).toBeUndefined();
+  expect(p("10 + 5")).toBeUndefined();
+  expect(p("1.234.567")).toBe(1234567);
+  expect(p("1,234,567.5")).toBe(1234567.5);
+  expect(p("1.234,5")).toBe(1234.5);
+  expect(p("1 234")).toBe(1234);
+  expect(p("1,5")).toBe(1.5);
+  expect(p("1,500")).toBe(1500);
+  expect(p("-12.5")).toBe(-12.5);
+  expect(p("(100)")).toBe(-100);
+  expect(p("S/ 20.5")).toBe(20.5);
+  expect(p("1,500 GLN")).toBe(1500);
+  expect(p("15%")).toBe(15);
+  expect(p("abc")).toBeUndefined();
+  expect(p("-")).toBeUndefined();
+  expect(p(".5")).toBe(0.5);
+  expect(p("12.")).toBe(12);
+});

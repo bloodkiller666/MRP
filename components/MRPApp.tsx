@@ -540,7 +540,7 @@ export function MRPApp() {
           role="tablist"
           aria-label="Vistas de la aplicación"
           onKeyDown={navegarPestanas}
-          className="order-last flex w-full gap-1 md:order-none md:w-auto"
+          className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:w-auto md:overflow-visible"
         >
           {(
             [
@@ -564,7 +564,7 @@ export function MRPApp() {
                 disabled={clave === "real" && soloLectura}
                 title={clave === "real" && soloLectura ? "No disponible en un corte (solo lectura)" : undefined}
                 className={cn(
-                  "inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-[background-color,color] duration-150 disabled:cursor-not-allowed disabled:opacity-40",
+                  "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-[background-color,color] duration-150 disabled:cursor-not-allowed disabled:opacity-40",
                   activa
                     ? "bg-white/[0.1] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]"
                     : "text-chrome-ink-2 hover:bg-white/[0.05] hover:text-chrome-ink",

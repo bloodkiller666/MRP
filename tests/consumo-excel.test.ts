@@ -242,3 +242,26 @@ describe("conciliación con el Excel", () => {
     expect(y.series.find((s) => s.mpId === "emul-02")?.meses["2026-01"]?.realCist).toBeUndefined();
   });
 });
+
+describe("consumo total frente a consumos parciales", () => {
+  it("«CONSUMO TOTAL» manda sobre «Consumo Mensual 60/70» y «… 85/100»", () => {
+    const l = libroDePrueba();
+    const fechas = Array.from({ length: 12 }, (_, i) => fecha(2026, i + 1));
+    const hoja = XLSX.utils.aoa_to_sheet([
+      [null, "Propietario", "Cliente", "UM", ...fechas],
+      [null, "TOTAL DEMANDA", null, "Cisternas", 1, 1],
+      [],
+      [null, "LEAD TIME:", "Stock Inicial", "TN", 100, 90],
+      [null, null, "CONSUMO TOTAL", "TN", 11.5, 34.7],
+      [null, null, "Consumo Mensual 60/70", null, null, null],
+      [null, null, "Consumo Mensual 85/100 y Adhesol", null, 0, null],
+      [null, null, "Ingresos", "TN"],
+      [null, null, "Stock Final del Mes", "TN", 88.5, 55.3],
+    ]);
+    XLSX.utils.book_append_sheet(l, hoja, "RESUMEN ACEITE EPOXIDADO");
+    const r = interpretarLibroMensual(XLSX, l, "x.xlsx", "2026-02");
+    const serie = r.series.find((s) => s.mpId === "aceite-epoxidado");
+    expect(serie?.meses["2026-01"]?.consumo).toBe(11.5);
+    expect(serie?.meses["2026-02"]?.consumo).toBe(34.7);
+  });
+});

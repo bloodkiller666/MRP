@@ -74,11 +74,11 @@ export function FiltersBar({
           />
         </div>
 
-        <div className="grid min-w-0 flex-[3_1_36rem] grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="grid min-w-0 flex-[3_1_100%] grid-cols-2 sm:flex-[3_1_36rem] gap-2 lg:grid-cols-4">
           {COLUMNAS_FILTRO.map(selector)}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setExtra((previo) => !previo)}

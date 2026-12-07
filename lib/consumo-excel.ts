@@ -203,11 +203,12 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
       }
       if (/^consumo/i.test(texto)) {
         // Hay hojas con «Consumo MAZOCRUZ», «Consumo Otros» y un «Consumo Mensual/Total»: manda el total.
-        const esTotal = /^consumo (mensual|total)/i.test(texto);
+        // «Consumo Mensual 60/70» o «… 85/100 y Adhesol» son parciales: no reemplazan a «CONSUMO TOTAL».
+        const esTotal = /^consumo (mensual|total)\s*(\(.*\))?$/i.test(texto);
         if (esTotal || !consumoElegido) {
           bloque.consumoEtiqueta = texto;
           bloque.consumo = valores(filas[j]);
-          consumoElegido = esTotal || bloque.consumoEtiqueta === texto;
+          consumoElegido = true;
         }
       } else if (/^ingresos?$/i.test(texto)) {
         enIngresos = true;

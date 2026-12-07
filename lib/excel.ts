@@ -1,7 +1,7 @@
 import { CAMPOS_TEXTO, ETIQUETA_TOTAL, ETIQUETAS_CAMPO, ETIQUETAS_ESTADO } from "./constants";
 import { normalizarConOriginal } from "./normalizar-mezcla";
 import { valorVisible } from "./valores-excel";
-import { cumplimientoRegistro, resumirPeriodo, resumenPorCampo, tieneReal } from "./mrp-utils";
+import { cumplimientoRegistro, resumenPorCampo, resumenPorUnidad, tieneReal } from "./mrp-utils";
 import {
   ALIAS_MES,
   claveMes,
@@ -78,6 +78,7 @@ const ALIAS_CAMPOS: Record<string, CampoTextoMRP | "probabilidad" | "comentario"
   aplicacion: "tipoAplicacion",
   tipodeaplicacion: "tipoAplicacion",
   tipopen: "tipoPen",
+  tipodepen: "tipoPen",
   emul: "emulsion",
   emulsion: "emulsion",
   tipodeemulsion: "emulsion",
@@ -183,9 +184,6 @@ function parsearTexto(valor: unknown): string {
     ? ""
     : texto;
 }
-
-/** Cantidad escrita como texto, admitiendo la unidad al final; otra cosa («2 CISTERNAS») no es una cantidad. */
-const TEXTO_NUMERICO = /^[\d\s.,()+-]*(?:(?:gln|gal|kg|tn|tm|und|%)\.?)?$/i;
 
 /** Cantidad de columnas reconocidas en una fila candidata a encabezado. */
 function contarReconocidas(fila: unknown[]): number {
@@ -379,7 +377,7 @@ export function mapearMatriz(
       const valor = celdas[columna.indice];
       const esCantidad = campo.startsWith("real_") || campo.startsWith("pron_");
 
-      if (esCantidad && typeof valor === "string" && parsearTexto(valor) && !TEXTO_NUMERICO.test(valor.trim())) {
+      if (esCantidad && typeof valor === "string" && parsearTexto(valor) && parsearNumero(valor) === undefined) {
         textos.push({ columna: columna.encabezadoOriginal, texto: valor.trim() });
         if (campo.startsWith("pron_")) notas[campo.slice(5)] = valor.trim();
       } else if (campo.startsWith("real_")) {
@@ -494,16 +492,21 @@ function construirHojaPrincipal(
     return fila;
   });
 
-  const resumen = resumirPeriodo(registros, meses);
-  const filaTotales: Record<string, string | number> = { [ETIQUETAS_CAMPO.propietario]: ETIQUETA_TOTAL };
-  for (const mes of meses) {
-    filaTotales[`Pronóstico ${etiquetaMes(mes)}`] = resumen.porMes[mes].demanda;
-    if (resumen.porMes[mes].conReal) filaTotales[`Real ${etiquetaMes(mes)}`] = resumen.porMes[mes].real;
+  // Un TOTAL por unidad de medida: sumar galones con kilos o TM daría una cifra sin sentido.
+  for (const { unidad, resumen } of resumenPorUnidad(registros, meses)) {
+    const filaTotales: Record<string, string | number> = {
+      [ETIQUETAS_CAMPO.propietario]: ETIQUETA_TOTAL,
+      [ETIQUETAS_CAMPO.unidadMedida]: unidad,
+    };
+    for (const mes of meses) {
+      filaTotales[`Pronóstico ${etiquetaMes(mes)}`] = resumen.porMes[mes].demanda;
+      if (resumen.porMes[mes].conReal) filaTotales[`Real ${etiquetaMes(mes)}`] = resumen.porMes[mes].real;
+    }
+    filaTotales["Total demanda"] = resumen.demanda;
+    filaTotales["Real + avance"] = resumen.real;
+    if (resumen.ratio !== null) filaTotales["Cumplimiento"] = Number(resumen.ratio.toFixed(4));
+    filas.push(filaTotales);
   }
-  filaTotales["Total demanda"] = resumen.demanda;
-  filaTotales["Real + avance"] = resumen.real;
-  if (resumen.ratio !== null) filaTotales["Cumplimiento"] = Number(resumen.ratio.toFixed(4));
-  filas.push(filaTotales);
 
   const hoja = XLSX.utils.json_to_sheet(filas, { header: encabezados });
 
@@ -525,31 +528,59 @@ function construirHojaPrincipal(
   return hoja;
 }
 
+/** Separa los registros por unidad de medida (sin unidad: «s/UM»). */
+function agruparPorUnidad(registros: RegistroMRP[]) {
+  const grupos = new Map<string, RegistroMRP[]>();
+  for (const registro of registros) {
+    const unidad = registro.unidadMedida.trim() || "s/UM";
+    const lista = grupos.get(unidad);
+    if (lista) lista.push(registro);
+    else grupos.set(unidad, [registro]);
+  }
+  return [...grupos.entries()].map(([unidad, lista]) => ({ unidad, registros: lista }));
+}
+
 /** Hoja de resumen: cumplimiento por vendedor, por producto y por unidad de medida. */
 function construirHojaResumen(XLSX: typeof import("xlsx"), registros: RegistroMRP[], meses: MesKey[]) {
   const filas: Array<Record<string, string | number>> = [];
 
+  // Cada grupo se separa por unidad de medida: no se suman galones con kilos o TM.
   const agregarGrupo = (titulo: string, campo: CampoTextoMRP) => {
-    for (const fila of resumenPorCampo(registros, campo, meses)) {
-      filas.push({
-        Agrupación: titulo,
-        Concepto: fila.etiqueta,
-        Registros: fila.registros,
-        "Total demanda": fila.demanda,
-        "Real + avance": fila.real,
-        Cumplimiento: fila.ratio === null ? "" : Number(fila.ratio.toFixed(4)),
-        Semáforo: ETIQUETAS_ESTADO[fila.estado],
-      });
+    for (const { unidad, registros: deUnidad } of agruparPorUnidad(registros)) {
+      for (const fila of resumenPorCampo(deUnidad, campo, meses)) {
+        filas.push({
+          Agrupación: titulo,
+          Concepto: fila.etiqueta,
+          Unidad: unidad,
+          Registros: fila.registros,
+          "Total demanda": fila.demanda,
+          "Real + avance": fila.real,
+          Cumplimiento: fila.ratio === null ? "" : Number(fila.ratio.toFixed(4)),
+          Semáforo: ETIQUETAS_ESTADO[fila.estado],
+        });
+      }
     }
   };
 
   agregarGrupo("Por vendedor", "propietario");
   agregarGrupo("Por producto", "detalleProducto");
-  agregarGrupo("Por unidad de medida", "unidadMedida");
+  for (const fila of resumenPorCampo(registros, "unidadMedida", meses)) {
+    filas.push({
+      Agrupación: "Por unidad de medida",
+      Concepto: fila.etiqueta,
+      Unidad: fila.etiqueta,
+      Registros: fila.registros,
+      "Total demanda": fila.demanda,
+      "Real + avance": fila.real,
+      Cumplimiento: fila.ratio === null ? "" : Number(fila.ratio.toFixed(4)),
+      Semáforo: ETIQUETAS_ESTADO[fila.estado],
+    });
+  }
 
   const encabezados = [
     "Agrupación",
     "Concepto",
+    "Unidad",
     "Registros",
     "Total demanda",
     "Real + avance",
@@ -562,7 +593,7 @@ function construirHojaResumen(XLSX: typeof import("xlsx"), registros: RegistroMR
     const celda = hoja[XLSX.utils.encode_cell({ r: fila, c: columna })];
     if (celda && typeof celda.v === "number") celda.z = "0%";
   }
-  hoja["!cols"] = [{ wch: 22 }, { wch: 34 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }];
+  hoja["!cols"] = [{ wch: 22 }, { wch: 34 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }];
   return hoja;
 }
 
