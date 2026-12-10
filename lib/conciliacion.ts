@@ -1,16 +1,8 @@
 import type { WorkBook } from "xlsx";
-
 import type { SerieHistorial } from "./consumo-excel";
 import { factorACisternas } from "./conversion";
 import type { MesKey, RegistroMRP } from "./types";
 import { normalizarTexto } from "./utils";
-
-/**
- * Controles de conciliación de un libro mensual: vuelven a leer el Excel por su cuenta (sumas por mes de «Base de
- * datos»), las comparan con lo que produjo el importador, y revisan la aritmética y los valores atípicos de las
- * hojas RESUMEN. No tocan la base de datos: se muestran antes de importar.
- */
-
 export type EstadoControl = "ok" | "difiere" | "aviso";
 
 export interface ControlConciliacion {
@@ -35,7 +27,6 @@ export const resumirControles = (controles: ControlConciliacion[]): ResumenContr
 
 const TOLERANCIA_CIST = 0.01;
 const TOLERANCIA_TN = 0.05;
-/** Una materia prima rara vez mueve más que esto en un mes: por encima se avisa. */
 const MAX_CISTERNAS_MES = 1000;
 const MAX_TN_MES = 1000;
 const MAX_AVISOS_POR_GRUPO = 12;
@@ -67,7 +58,6 @@ function control(
   return { grupo, descripcion, esperado, obtenido, estado: Math.abs(esperado - obtenido) <= tolerancia ? "ok" : "difiere" };
 }
 
-/** Suma por mes (en cisternas) de un bloque de 12 meses de «Base de datos», leída directamente del Excel. */
 function demandaDelExcel(XLSX: typeof import("xlsx"), libro: WorkBook, anio: string): Record<MesKey, number> | null {
   const filas = matriz(XLSX, libro, hojaLlamada(libro, "base de datos"));
   const cab = filas[0];
@@ -115,7 +105,6 @@ const mesAnterior = (mes: MesKey) => {
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
 };
 
-/** Compara el Excel con lo que importó la app. `registros` y `series` son el resultado del importador. */
 export function conciliarLibro(
   XLSX: typeof import("xlsx"),
   libro: WorkBook,
@@ -125,7 +114,6 @@ export function conciliarLibro(
 ): ControlConciliacion[] {
   const controles: ControlConciliacion[] = [];
 
-  // 1) Demanda de «Base de datos»: suma por mes del Excel contra la de los registros importados.
   const demandaExcel = demandaDelExcel(XLSX, libro, mesCorte.slice(0, 4));
   if (demandaExcel) {
     const importada = demandaImportada(registros);
@@ -134,7 +122,6 @@ export function conciliarLibro(
     }
   }
 
-  // 2) Aritmética de cada hoja RESUMEN: stock final = inicial + ingresos − consumo, y el inicial de un mes es el final del anterior.
   let verificados = 0;
   const descuadres: ControlConciliacion[] = [];
   for (const s of series) {
@@ -165,7 +152,6 @@ export function conciliarLibro(
     }
   }
 
-  // 3) Valores atípicos: negativos o desproporcionados.
   const atipicos: ControlConciliacion[] = [];
   for (const s of series) {
     for (const [mes, m] of Object.entries(s.meses)) {

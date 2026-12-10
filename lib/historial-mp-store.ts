@@ -3,14 +3,6 @@ import { HISTORIAL_MP_STORAGE_KEY } from "./constants";
 import { enlazarDocumento, guardar } from "./persistencia";
 import type { MesKey } from "./types";
 
-/**
- * Historial mensual de cada materia prima (store externo, persistido en la base de datos): stock, consumo
- * e ingresos de los meses ya cerrados, leídos de las hojas «RESUMEN …» del libro mensual.
- *
- * Es solo consulta: no entra en el cálculo del MRP ni se edita. Cada libro nuevo agrega sus meses y, si un
- * mes ya estaba, manda el más reciente.
- */
-
 export interface CorteHistorial {
   mes: MesKey;
   archivo: string;
@@ -18,7 +10,6 @@ export interface CorteHistorial {
 }
 
 export interface EstadoHistorialMp {
-  /** Por id de materia prima de Abastecimiento. */
   series: Record<string, SerieHistorial>;
   cortes: CorteHistorial[];
 }
@@ -82,7 +73,6 @@ export function depurarHistorial(valor: unknown): EstadoHistorialMp | null {
   return { series, cortes };
 }
 
-/** Mezcla las series de un libro nuevo con las ya guardadas (el mes más reciente manda). */
 export function combinarSeries(actual: EstadoHistorialMp, nuevas: SerieHistorial[], corte: CorteHistorial): EstadoHistorialMp {
   const series = { ...actual.series };
   for (const nueva of nuevas) {
@@ -128,12 +118,10 @@ export const historialMpStore = {
   obtenerInstantanea: (): EstadoHistorialMp => estado,
   obtenerInstantaneaServidor: (): EstadoHistorialMp => VACIO,
 
-  /** Agrega el historial de un libro mensual. */
   importar(series: SerieHistorial[], mes: MesKey, archivo: string): void {
     establecer(combinarSeries(estado, series, { mes, archivo, importadoEn: new Date().toISOString() }));
   },
 
-  /** Solo para pruebas. */
   _reiniciarParaPruebas(): void {
     estado = VACIO;
   },

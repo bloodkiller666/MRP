@@ -1,25 +1,12 @@
 import type { ConsumoSap } from "./abastecimiento";
 import type { MesKey } from "./types";
 
-/**
- * Lector del reporte MB51 de SAP (documentos de material) con las clases de movimiento 261
- * (salida a orden) y 262 (su reversa).
- *
- * Consumo de un material en un mes = −(suma de «Ctd.en UM entrada») de las filas cuya fecha de
- * contabilización cae en ese mes. La 261 viene negativa y la 262 positiva, así que la reversa
- * resta sola. Con esta regla salen exactamente las cifras de «Consumo Mensual» del Excel.
- */
-
 export interface ResultadoMb51 {
   consumos: Record<string, ConsumoSap>;
   archivo: string;
-  /** Movimientos 261/262 usados. */
   movimientos: number;
-  /** Filas de otra clase de movimiento o con una unidad que no se reconoce. */
   ignoradas: number;
-  /** Materiales con salidas 261/262 en una unidad que no es de peso (UN, GLN…): no se suman. */
   otraUnidad: string[];
-  /** Primera y última fecha de contabilización («AAAA-MM-DD»). */
   desde: string;
   hasta: string;
 }
@@ -47,10 +34,8 @@ interface Fecha {
   d: number;
 }
 
-/** Fecha de una celda: Date, número de serie de Excel o texto «dd.mm.aaaa» / «aaaa-mm-dd». */
 function aFecha(valor: unknown, serieAFecha: (n: number) => Fecha | null): Fecha | null {
   if (valor instanceof Date && !Number.isNaN(valor.getTime())) {
-    // SheetJS entrega la medianoche en hora local: se mira el mediodía para no cruzar de día.
     const mediodia = new Date(valor.getTime() + 12 * 3600 * 1000);
     return { y: mediodia.getFullYear(), m: mediodia.getMonth() + 1, d: mediodia.getDate() };
   }
@@ -93,7 +78,6 @@ export async function parsearMb51(archivo: File): Promise<ResultadoMb51> {
     return f ? { y: f.y, m: f.m, d: f.d } : null;
   };
 
-  // Fila de encabezados: la que trae «Material» y «Clase de movimiento».
   const filaEncabezado = matriz.findIndex((fila) => {
     const celdas = fila.map(normalizar);
     return celdas.includes("material") && celdas.some((c) => c.startsWith("clase de movimiento"));
@@ -126,7 +110,6 @@ export async function parsearMb51(archivo: File): Promise<ResultadoMb51> {
     const clase = String(fila[cClase] ?? "").trim();
     const fecha = aFecha(fila[cFecha], serieAFecha);
     const cantidad = typeof fila[cCantidad] === "number" ? (fila[cCantidad] as number) : Number(fila[cCantidad]);
-    // Las filas de totales de SAP no traen material ni fecha: no cuentan como ignoradas.
     if (!material || !fecha) continue;
     if ((clase !== "261" && clase !== "262") || !Number.isFinite(cantidad)) {
       ignoradas += 1;

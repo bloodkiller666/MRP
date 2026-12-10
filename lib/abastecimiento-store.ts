@@ -8,11 +8,6 @@ import { enlazarDocumento, guardar } from "./persistencia";
 import type { MesKey } from "./types";
 import { generarId, normalizarTexto } from "./utils";
 
-/**
- * Abastecimiento de MP (store externo, persistido en la base de datos): parámetros y movimientos de
- * cada materia prima, y el consumo real leído del MB51.
- */
-
 export interface InfoMb51 {
   archivo: string;
   desde: string;
@@ -22,7 +17,6 @@ export interface InfoMb51 {
 
 export interface EstadoAbastecimiento {
   materias: MateriaPrima[];
-  /** Ids de materias primas del Excel que el usuario quitó (para que no reaparezcan al recargar). */
   eliminadas: string[];
   consumosSap: Record<string, ConsumoSap>;
   mb51: InfoMb51;
@@ -37,11 +31,8 @@ const SEMILLA: EstadoAbastecimiento = {
 
 let estado: EstadoAbastecimiento = SEMILLA;
 let iniciado = false;
-
-/** Versiones anteriores del estado, para «Deshacer». */
 const historial = crearHistorial<EstadoAbastecimiento>();
 
-/** Datos para dar de alta una materia prima desde la pantalla. */
 export interface DatosMateriaNueva {
   nombre: string;
   codigosSap: string[];
@@ -56,7 +47,6 @@ export interface DatosMateriaNueva {
   notas?: string;
 }
 
-/** Id legible y único a partir del nombre («Aceite crudo de palma» → «aceite-crudo-de-palma»). */
 function idUnico(nombre: string, existentes: Set<string>): string {
   const base =
     normalizarTexto(nombre)
@@ -68,7 +58,6 @@ function idUnico(nombre: string, existentes: Set<string>): string {
   return id;
 }
 
-/** Arma una materia prima completa con los datos del formulario de alta. */
 export function crearMateria(datos: DatosMateriaNueva, existentes: Set<string>): MateriaPrima {
   const proveedorId = generarId();
   return {
@@ -99,7 +88,6 @@ function notificar() {
 
 const esNumero = (valor: unknown): valor is number => typeof valor === "number" && Number.isFinite(valor);
 
-/** Mapa «mes → número» con solo las entradas válidas. */
 function depurarMapa(valor: unknown): Record<MesKey, number> {
   const limpio: Record<MesKey, number> = {};
   if (typeof valor !== "object" || valor === null) return limpio;
@@ -131,7 +119,6 @@ function depurarMateria(valor: unknown, base: MateriaPrima): MateriaPrima {
   return {
     ...base,
     nombre: typeof v.nombre === "string" && v.nombre.trim() ? v.nombre : base.nombre,
-    // Los códigos guardados se respetan, y se suman los del Excel de materiales agrupados que falten.
     codigosSap: [
       ...new Set([...(Array.isArray(v.codigosSap) ? v.codigosSap.filter((c) => typeof c === "string") : []), ...base.codigosSap]),
     ],
@@ -151,7 +138,6 @@ function depurarMateria(valor: unknown, base: MateriaPrima): MateriaPrima {
   };
 }
 
-/** Valores de reserva para una MP creada por el usuario cuyo registro guardado esté incompleto. */
 function PLANTILLA_PROPIA(m: { id: string }): MateriaPrima {
   return {
     id: m.id,
@@ -177,9 +163,6 @@ export function depurar(valor: unknown): EstadoAbastecimiento | null {
   if (typeof valor !== "object" || valor === null) return null;
   const v = valor as Partial<EstadoAbastecimiento>;
   if (!Array.isArray(v.materias)) return null;
-
-  // Las MP del Excel se parten de su original (una nueva del Excel aparece aunque falte en lo guardado),
-  // salvo las que el usuario quitó. Las que el usuario creó se conservan tal cual, ya validadas.
   const eliminadas = Array.isArray(v.eliminadas) ? v.eliminadas.filter((id): id is string => typeof id === "string") : [];
   const guardadas = new Map<string, unknown>();
   for (const m of v.materias) if (m && typeof m.id === "string") guardadas.set(m.id, m);
@@ -234,7 +217,6 @@ function cambiarMateria(id: string, cambio: (mp: MateriaPrima) => MateriaPrima) 
   establecer({ ...estado, materias: estado.materias.map((mp) => (mp.id === id ? cambio(mp) : mp)) });
 }
 
-/** Copia del mapa sin la clave, o con ella si hay valor. */
 function conValor(mapa: Record<MesKey, number>, mes: MesKey, valor: number | undefined) {
   const copia = { ...mapa };
   if (valor === undefined) delete copia[mes];
@@ -259,7 +241,6 @@ export const abastecimientoStore = {
     return SEMILLA;
   },
 
-  /** Cambia parámetros de una MP (lote, stock mínimo, cobertura, costo, stock inicial, proveedor sugerido). */
   actualizarMateria(
     id: string,
     cambios: Partial<
@@ -279,7 +260,6 @@ export const abastecimientoStore = {
     }));
   },
 
-  /** Fija (o borra, con `undefined`) el ingreso de un proveedor en un mes. */
   fijarIngreso(id: string, proveedorId: string, mes: MesKey, tn: number | undefined): void {
     cambiarMateria(id, (mp) => ({
       ...mp,
@@ -287,7 +267,6 @@ export const abastecimientoStore = {
     }));
   },
 
-  /** Suma una compra sugerida a los ingresos confirmados. */
   confirmarCompra(id: string, proveedorId: string, mes: MesKey, tn: number): void {
     cambiarMateria(id, (mp) => {
       const actual = mp.ingresos[proveedorId]?.[mes] ?? 0;
@@ -301,12 +280,10 @@ export const abastecimientoStore = {
     });
   },
 
-  /** Escribe a mano el consumo de un mes (o lo borra, con `undefined`, para volver al automático). */
   fijarConsumo(id: string, mes: MesKey, tn: number | undefined): void {
     cambiarMateria(id, (mp) => ({ ...mp, consumoManual: conValor(mp.consumoManual, mes, tn) }));
   },
 
-  /** Actualiza, de cada código del archivo, los meses que trae; los demás meses y códigos se conservan. */
   importarMb51(resultado: ResultadoMb51): void {
     const consumosSap = { ...estado.consumosSap };
     for (const [codigo, consumo] of Object.entries(resultado.consumos)) {
@@ -328,14 +305,12 @@ export const abastecimientoStore = {
     establecer(SEMILLA);
   },
 
-  /** Da de alta una materia prima con su primer proveedor. Devuelve su id. */
   agregarMateria(datos: DatosMateriaNueva): string {
     const nueva = crearMateria(datos, new Set(estado.materias.map((m) => m.id)));
     establecer({ ...estado, materias: [...estado.materias, nueva], eliminadas: estado.eliminadas.filter((id) => id !== nueva.id) });
     return nueva.id;
   },
 
-  /** Cambia los datos de identificación: nombre, códigos SAP, regla de demanda, tasa y notas. */
   actualizarDatosMateria(
     id: string,
     cambios: Partial<Pick<MateriaPrima, "nombre" | "codigosSap" | "regla" | "tasaMp" | "notas">>,
@@ -343,7 +318,6 @@ export const abastecimientoStore = {
     cambiarMateria(id, (mp) => ({ ...mp, ...cambios }));
   },
 
-  /** Quita una materia prima. Si venía del Excel, se recuerda para que no reaparezca. */
   eliminarMateria(id: string): void {
     const eraDelExcel = MATERIAS_SEMILLA.some((m) => m.id === id);
     establecer({
@@ -353,7 +327,6 @@ export const abastecimientoStore = {
     });
   },
 
-  /** Agrega un proveedor a una materia prima. Devuelve el id del proveedor. */
   agregarProveedor(id: string, datos: { nombre: string; leadTimeDias: number }): string {
     const proveedorId = generarId();
     cambiarMateria(id, (mp) => ({
@@ -363,7 +336,6 @@ export const abastecimientoStore = {
     return proveedorId;
   },
 
-  /** Cambia el nombre y/o el tiempo de entrega de un proveedor. */
   actualizarProveedor(id: string, proveedorId: string, cambios: { nombre?: string; leadTimeDias?: number }): void {
     cambiarMateria(id, (mp) => ({
       ...mp,
@@ -375,10 +347,6 @@ export const abastecimientoStore = {
     }));
   },
 
-  /**
-   * Quita un proveedor junto con sus ingresos. Siempre queda al menos uno: devuelve `false` si era el
-   * único. Si era el sugerido, las compras pasan al primero que quede.
-   */
   eliminarProveedor(id: string, proveedorId: string): boolean {
     const mp = estado.materias.find((m) => m.id === id);
     if (!mp || mp.proveedores.length <= 1 || !mp.proveedores.some((p) => p.id === proveedorId)) return false;
@@ -396,7 +364,6 @@ export const abastecimientoStore = {
     return true;
   },
 
-  /** Vuelve a la versión anterior. Devuelve `false` si no hay nada que deshacer. */
   deshacer(): boolean {
     const anterior = historial.deshacer();
     if (!anterior) return false;
@@ -414,7 +381,6 @@ export const abastecimientoStore = {
     return false;
   },
 
-  /** Solo para pruebas: vuelve al estado de fábrica sin dejar historial. */
   _reiniciarParaPruebas(): void {
     estado = SEMILLA;
     historial.vaciar();

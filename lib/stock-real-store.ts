@@ -5,28 +5,17 @@ import { compararStock, type ComparacionStock, type MateriaComparable } from "./
 import type { LecturaStockReal } from "./stock-real";
 import type { MesKey } from "./types";
 
-/**
- * Stock real de cada materia prima (store externo, persistido en la base de datos), de los reportes de
- * Suministro. Los cierres de mes son fijos; la última medición a media mes se reemplaza cuando llega otra
- * más reciente (y un cierre nunca lo pisa una medición a la fecha).
- */
-
 export interface CargaStockReal {
   archivo: string;
   importadoEn: string;
-  /** Última fecha que traía el archivo. */
   hasta: string;
-  /** Ids de las materias primas que traía. */
   materias?: string[];
-  /** Nombres de las filas que no correspondían a ninguna materia prima. */
   sinMateria?: string[];
 }
 
 export interface EstadoStockReal {
-  /** Por id de materia prima y mes. */
   porMp: Record<string, Record<MesKey, StockRealMes>>;
   cargas: CargaStockReal[];
-  /** Qué cambió con el último archivo subido. */
   comparacion?: ComparacionStock;
 }
 
@@ -63,7 +52,6 @@ export function depurarStockReal(valor: unknown): EstadoStockReal | null {
   return comparacionValida ? { porMp, cargas, comparacion: c } : { porMp, cargas };
 }
 
-/** Mezcla lo leído de un archivo con lo ya guardado. */
 export function combinarStockReal(
   actual: EstadoStockReal,
   nuevo: EstadoStockReal["porMp"],
@@ -74,8 +62,8 @@ export function combinarStockReal(
   for (const [id, meses] of Object.entries(nuevo)) {
     for (const [mes, dato] of Object.entries(meses)) {
       const previo = porMp[id]?.[mes];
-      if (previo?.fijo && !dato.fijo) continue; // un cierre no lo pisa una medición a la fecha
-      if (previo && dato.fecha < previo.fecha) continue; // ni algo más viejo
+      if (previo?.fijo && !dato.fijo) continue;
+      if (previo && dato.fecha < previo.fecha) continue;
       (porMp[id] ??= {})[mes] = dato;
     }
   }
@@ -110,8 +98,6 @@ export const stockRealStore = {
   },
   obtenerInstantanea: (): EstadoStockReal => estado,
   obtenerInstantaneaServidor: (): EstadoStockReal => VACIO,
-
-  /** Mezcla el archivo leído con lo guardado y anota qué cambió. */
   importar(
     lectura: Pick<LecturaStockReal, "porMp" | "sinMateria">,
     archivo: string,
@@ -137,7 +123,6 @@ export const stockRealStore = {
     return comparacion;
   },
 
-  /** Solo para pruebas. */
   _reiniciarParaPruebas(): void {
     estado = VACIO;
   },

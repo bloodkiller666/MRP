@@ -1,17 +1,5 @@
 import type { MateriaPrima } from "./abastecimiento";
 
-/**
- * Materias primas con su MRP de inventario, tal como están en el Excel de consumo de MP
- * (hojas «RESUMEN …» y «Coberturas MP»):
- *
- * - **Stock inicial** y **ingresos 2026**: de cada hoja RESUMEN.
- * - **Lead time, proveedor y costo por kilo**: de «Coberturas MP» y de las notas de cada hoja.
- * - **Stock mínimo**: donde la hoja lo dice («Stock mínimo 7 toneladas»).
- * - **Lote mínimo**: no existe como dato en el Excel. Se dedujo del tamaño de los ingresos
- *   (un contenedor de EMUL-01 son 14,4 TN, uno de EMUL-02 son 18,144 TN…). Donde no hay un
- *   ingreso de referencia queda marcado como «por confirmar» y se edita en pantalla.
- */
-
 const p = (id: string, nombre: string, leadTimeDias: number) => ({ id, nombre, leadTimeDias });
 
 export const MATERIAS_SEMILLA: MateriaPrima[] = [

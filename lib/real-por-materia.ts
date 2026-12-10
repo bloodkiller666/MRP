@@ -1,16 +1,9 @@
 import type { SerieHistorial } from "./consumo-excel";
 import type { MesKey } from "./types";
 
-/**
- * Real + avance y demanda por materia prima, de las hojas RESUMEN del libro mensual: en cisternas (filas
- * «Real + Avance» y «TOTAL DEMANDA») y en TN (fila «Consumo Mensual»). Sirve para resumir Seguimiento por
- * materia prima en vez de por cliente.
- */
-
 export interface MesRealMateria {
   demanda?: number;
   real?: number;
-  /** Consumo del mes en TN (fila «Consumo Mensual»). */
   consumoTn?: number;
 }
 

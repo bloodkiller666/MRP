@@ -158,9 +158,12 @@ export async function construirPdfMRP({
 
   /* -------------------------------- Tabla -------------------------------- */
 
+  // La columna «Real» de un mes solo se incluye si algún registro trae real ese mes: vacía solo ocupa ancho.
+  const mesesConReal = new Set(meses.filter((mes) => registros.some((r) => r.reales[mes] !== undefined)));
+
   const encabezados = [
     ...columnasTexto.map((campo) => ETIQUETAS_CAMPO[campo]),
-    ...meses.flatMap((mes) => [`Pron. ${rotuloMes(mes)}`, `Real ${rotuloMes(mes)}`]),
+    ...meses.flatMap((mes) => (mesesConReal.has(mes) ? [`Pron. ${rotuloMes(mes)}`, `Real ${rotuloMes(mes)}`] : [`Pron. ${rotuloMes(mes)}`])),
     "Total demanda",
     "Real + avance",
     "Cumpl.",
@@ -170,10 +173,11 @@ export async function construirPdfMRP({
     const c = cumplimientoRegistro(registro, meses);
     return [
       ...columnasTexto.map((campo) => valorVisible(registro, campo)),
-      ...meses.flatMap((mes) => [
-        registro.proyecciones[mes] === undefined ? (registro.enExcel?.meses?.[mes] ?? "") : formatearDecimal(registro.proyecciones[mes]),
-        registro.reales[mes] === undefined ? "" : formatearDecimal(registro.reales[mes]),
-      ]),
+      ...meses.flatMap((mes) => {
+        const pron = registro.proyecciones[mes] === undefined ? (registro.enExcel?.meses?.[mes] ?? "") : formatearDecimal(registro.proyecciones[mes]);
+        if (!mesesConReal.has(mes)) return [pron];
+        return [pron, registro.reales[mes] === undefined ? "" : formatearDecimal(registro.reales[mes])];
+      }),
       formatearDecimal(c.demanda),
       tieneReal(registro, meses) ? formatearDecimal(c.real) : "",
       c.ratio === null ? ETIQUETAS_ESTADO[c.estado] : formatearPorcentaje(c.ratio),
@@ -182,8 +186,10 @@ export async function construirPdfMRP({
 
   const ancho = anchoPagina - margen * 2;
   const sumaTexto = columnasTexto.reduce((acc, campo) => acc + ANCHOS_TEXTO[campo], 0);
-  const columnasNumericas = meses.length * 2 + 3;
-  const anchoNumerico = Math.max((ancho - sumaTexto) / columnasNumericas, 34);
+  const columnasNumericas = meses.length + mesesConReal.size + 3;
+  // Si ni así caben, las columnas se estrechan y la letra baja (nunca se sale de la página).
+  const anchoNumerico = Math.max((ancho - sumaTexto) / columnasNumericas, 20);
+  const tamanoLetra = anchoNumerico >= 34 ? 6.5 : Math.max(4.5, 6.5 * (anchoNumerico / 34) + 0.6);
 
   const columnStyles: Record<string, { cellWidth: number; halign?: "right" }> = {};
   encabezados.forEach((_encabezado, indice) => {
@@ -203,10 +209,11 @@ export async function construirPdfMRP({
     foot: porUnidad.map(({ unidad, resumen: r }) => [
       porUnidad.length > 1 ? `TOTAL ${unidad}` : "TOTAL",
       ...Array.from({ length: Math.max(columnasTexto.length - 1, 0) }, () => ""),
-      ...meses.flatMap((mes) => [
-        formatearDecimal(r.porMes[mes].demanda),
-        r.porMes[mes].conReal ? formatearDecimal(r.porMes[mes].real) : "",
-      ]),
+      ...meses.flatMap((mes) => {
+        const demanda = formatearDecimal(r.porMes[mes].demanda);
+        if (!mesesConReal.has(mes)) return [demanda];
+        return [demanda, r.porMes[mes].conReal ? formatearDecimal(r.porMes[mes].real) : ""];
+      }),
       formatearDecimal(r.demanda),
       r.ratio === null ? "" : formatearDecimal(r.real),
       formatearPorcentaje(r.ratio),
@@ -214,8 +221,8 @@ export async function construirPdfMRP({
     theme: "grid",
     styles: {
       font: "helvetica",
-      fontSize: 6.5,
-      cellPadding: 2.5,
+      fontSize: tamanoLetra,
+      cellPadding: anchoNumerico >= 34 ? 2.5 : 1.2,
       overflow: "linebreak",
       lineColor: [214, 220, 228],
       lineWidth: 0.4,
@@ -224,11 +231,11 @@ export async function construirPdfMRP({
     headStyles: {
       fillColor: [14, 34, 53],
       textColor: [255, 255, 255],
-      fontSize: 6.6,
+      fontSize: tamanoLetra + 0.1,
       fontStyle: "bold",
       halign: "left",
     },
-    footStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontSize: 6.8, fontStyle: "bold" },
+    footStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontSize: tamanoLetra + 0.3, fontStyle: "bold" },
     alternateRowStyles: { fillColor: [247, 249, 251] },
     columnStyles,
     margin: { top: margen, right: margen, bottom: margen + 28, left: margen },

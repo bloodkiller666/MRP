@@ -2,14 +2,7 @@ import { estadoPorRatio } from "./mrp-utils";
 import { anioDeMes, claveMes, etiquetaMes, indiceDeMes } from "./periodos";
 import type { EstadoCumplimiento, MesKey, RegistroMRP } from "./types";
 
-/**
- * Seguimiento semanal, con las semanas del Excel (hoja «Base de datos»): van de lunes a domingo y
- * cada una pertenece al mes en el que cae su **jueves**, así que un mes tiene 4 o 5. El pronóstico del
- * mes se reparte en partes iguales entre ellas, y su real es la suma de sus semanas.
- */
-
 export interface Semana {
-  /** Lunes y domingo (a medianoche, hora local); pueden caer en el mes vecino. */
   inicio: Date;
   fin: Date;
 }
@@ -45,10 +38,6 @@ export function etiquetaSemana({ inicio, fin }: Semana): string {
 const redondear = (valor: number) => Math.round(valor * 100) / 100;
 const sumar = (valores: (number | null | undefined)[]) => valores.reduce<number>((acc, v) => acc + (v ?? 0), 0);
 
-/**
- * Real de cada semana de un mes. `null` si no hay detalle semanal que valga: nunca se cargó, o el
- * total del mes se cambió después por otro lado (tabla, carga mensual o Excel) y ya no coincide.
- */
 export function detalleSemanal(registro: RegistroMRP, mes: MesKey): (number | undefined)[] | null {
   const guardado = registro.realesSemana?.[mes];
   const total = registro.reales[mes];
@@ -57,10 +46,6 @@ export function detalleSemanal(registro: RegistroMRP, mes: MesKey): (number | un
   return guardado.map((v) => v ?? undefined);
 }
 
-/**
- * Registro con el real de una semana cambiado (`undefined` lo borra). El real del mes pasa a ser la
- * suma de sus semanas; si antes solo había un total sin detalle, se reemplaza.
- */
 export function conRealSemana(registro: RegistroMRP, mes: MesKey, indice: number, valor?: number): RegistroMRP {
   const cantidad = semanasDelMes(mes).length;
   if (indice < 0 || indice >= cantidad) return registro;
@@ -95,16 +80,9 @@ export function depurarRealesSemana(valor: unknown): RegistroMRP["realesSemana"]
 }
 
 export interface RevisionSemanal {
-  /** Pronóstico de cada semana (el del mes ÷ semanas). */
   pronosticoSemana: number | undefined;
-  /** Real por semana; todo vacío si no hay detalle. */
   semanas: (number | undefined)[];
-  /** El mes tiene un total cargado sin repartir en semanas. */
   totalSinDetalle: boolean;
-  /**
-   * Real ÷ pronóstico acumulado hasta la última semana cargada (si no hay detalle, contra todo el
-   * mes). `null` si no se puede comparar.
-   */
   ratio: number | null;
   estado: EstadoCumplimiento;
 }
@@ -142,7 +120,6 @@ export interface TotalSemanal {
   sinDetalle: number;
 }
 
-/** Totales del mes por unidad de medida (nunca se mezclan unidades), de mayor a menor pronóstico. */
 export function totalesSemanales(registros: RegistroMRP[], mes: MesKey): TotalSemanal[] {
   const cantidad = semanasDelMes(mes).length;
   const mapa = new Map<string, TotalSemanal>();

@@ -3,22 +3,16 @@ import { enlazarDocumento, guardar } from "./persistencia";
 import type { CampoTextoMRP, CatalogoMRP } from "./types";
 import { normalizarTexto } from "./utils";
 
-/** Estado en memoria: copia profunda de la semilla para no mutar las constantes. */
 let estado: CatalogoMRP = clonar(CATALOGO_SEMILLA);
-
-/** Evita enlazar con la base de datos más de una vez por sesión de navegador. */
 let iniciado = false;
-
 const oyentes = new Set<() => void>();
 
-/** Copia superficial por campo (evita compartir los arrays con las constantes). */
 function clonar(catalogo: CatalogoMRP): CatalogoMRP {
   const copia = {} as CatalogoMRP;
   for (const campo of CAMPOS_TEXTO) copia[campo] = [...(catalogo[campo] ?? [])];
   return copia;
 }
 
-/** Normaliza un valor antes de guardarlo o compararlo. */
 function limpiar(valor: unknown): string {
   if (typeof valor !== "string") return "";
   return valor.replace(/\s+/g, " ").trim();
@@ -32,7 +26,6 @@ function persistir() {
   guardar(CATALOGO_STORAGE_KEY, estado);
 }
 
-/** Único punto de escritura: reemplaza, persiste y notifica. */
 function establecer(siguiente: CatalogoMRP) {
   estado = siguiente;
   persistir();
@@ -61,11 +54,9 @@ function aplicarRemoto(parseado: unknown) {
     estado = combinado;
     notificar();
   } catch {
-    // Datos corruptos: se continúa con la semilla.
   }
 }
 
-/** Se enlaza con la base la primera vez que un componente se suscribe. */
 function hidratar() {
   if (iniciado || typeof window === "undefined") return;
   iniciado = true;
@@ -73,7 +64,6 @@ function hidratar() {
 }
 
 export const catalogoStore = {
-  /** Suscribe un componente a los cambios (contrato de `useSyncExternalStore`). */
   suscribir(oyente: () => void): () => void {
     hidratar();
     oyentes.add(oyente);
@@ -82,17 +72,14 @@ export const catalogoStore = {
     };
   },
 
-  /** Instantánea del catálogo en el cliente. */
   obtenerInstantanea(): CatalogoMRP {
     return estado;
   },
 
-  /** Instantánea usada en el servidor y durante la hidratación. */
   obtenerInstantaneaServidor(): CatalogoMRP {
     return CATALOGO_SEMILLA;
   },
 
-  /** Agrega un valor al catálogo de un campo. Devuelve `true` si era inédito. */
   registrar(campo: CampoTextoMRP, valor: string): boolean {
     const limpio = limpiar(valor);
     if (!limpio) return false;
@@ -122,7 +109,6 @@ export const catalogoStore = {
     if (cambiado) establecer(siguiente);
   },
 
-  /** Devuelve el catálogo a su semilla (lo usan los datos de ejemplo). */
   restaurar(): void {
     establecer(clonar(CATALOGO_SEMILLA));
   },

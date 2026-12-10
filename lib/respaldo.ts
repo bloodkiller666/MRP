@@ -1,11 +1,4 @@
 import { CLAVES_PERMITIDAS } from "./claves";
-
-/**
- * Respaldo de todo el MRP en un archivo JSON: un documento por clave de la base de datos, tal cual se guardan
- * (registros, cortes, historial, abastecimiento, stock real, tasas, costos…). Restaurar vuelve a escribir esos
- * documentos; los que el archivo no trae se dejan como están.
- */
-
 export const FORMATO_RESPALDO = "mrp-respaldo";
 export const VERSION_RESPALDO = 1;
 
@@ -20,7 +13,6 @@ export type LecturaRespaldo =
   | { ok: true; respaldo: Respaldo; ignoradas: string[] }
   | { ok: false; error: string };
 
-/** Arma el respaldo con el valor de cada documento permitido (la versión de la base no se guarda). */
 export function crearRespaldo(documentos: Record<string, { valor: unknown }>, ahora: Date = new Date()): Respaldo {
   const salida: Record<string, unknown> = {};
   for (const clave of Object.keys(documentos).sort()) {
@@ -29,7 +21,6 @@ export function crearRespaldo(documentos: Record<string, { valor: unknown }>, ah
   return { formato: FORMATO_RESPALDO, version: VERSION_RESPALDO, creadoEn: ahora.toISOString(), documentos: salida };
 }
 
-/** Valida el texto de un archivo de respaldo. Las claves desconocidas se ignoran y se informan. */
 export function leerRespaldo(texto: string): LecturaRespaldo {
   let crudo: unknown;
   try {
@@ -80,7 +71,6 @@ const NOMBRES: Record<string, string> = {
   "costos:v1": "Costos",
 };
 
-/** Una línea por documento, con su tamaño, para mostrar qué contiene el respaldo. */
 export function resumenRespaldo(documentos: Record<string, unknown>): { clave: string; nombre: string; detalle: string }[] {
   return Object.keys(documentos)
     .sort()
@@ -98,7 +88,6 @@ export function resumenRespaldo(documentos: Record<string, unknown>): { clave: s
     });
 }
 
-/** Nombre del archivo: `respaldo-mrp-2026-11-19-0912.json`. */
 export function nombreArchivoRespaldo(ahora: Date = new Date(), etiqueta = "respaldo-mrp"): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${etiqueta}-${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())}-${p(ahora.getHours())}${p(ahora.getMinutes())}.json`;

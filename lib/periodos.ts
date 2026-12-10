@@ -152,10 +152,6 @@ export function migrarCantidades(valor: unknown): CantidadesMes {
   return resultado;
 }
 
-/**
- * Dado el periodo activo, decide el año de un mes escrito sin año en un Excel:
- * el del periodo si el mes cae dentro de él; si no, el año en que empieza el periodo.
- */
 export function resolverMesSinAnio(indice: number, mesesPeriodo: MesKey[]): MesKey {
   const dentro = mesesPeriodo.find((clave) => indiceDeMes(clave) === indice);
   if (dentro) return dentro;
@@ -167,10 +163,6 @@ export function periodoAnual(anio: number): Periodo {
   return { desde: claveMes(anio, 0), cantidad: 12 };
 }
 
-/**
- * Años que ningún periodo cubre, como periodos nuevos, para que lo importado
- * con meses fuera de los periodos existentes quede visible.
- */
 export function periodosFaltantes(meses: Iterable<MesKey>, existentes: Periodo[]): Periodo[] {
   const cubiertos = new Set(existentes.flatMap(mesesDePeriodo));
   const sueltos = ordenarMeses([...meses].filter((mes) => !cubiertos.has(mes)));

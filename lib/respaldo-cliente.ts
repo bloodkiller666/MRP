@@ -46,10 +46,6 @@ async function escribir(clave: string, valor: unknown, versionBase: number): Pro
   });
 }
 
-/**
- * Escribe en la base cada documento del respaldo, sobre la versión que haya (si cambió justo entonces, reintenta
- * una vez). Los documentos que el respaldo no trae no se tocan. Devuelve cuántos se restauraron.
- */
 export async function restaurarRespaldo(respaldo: Respaldo): Promise<number> {
   const base = await leerBase();
   let hechos = 0;

@@ -2,11 +2,6 @@ import { descargarArchivo, nombreArchivoExportado } from "./excel";
 import type { CompraSugerida, MateriaPrima, PlanMateria } from "./abastecimiento";
 import { etiquetaMes, etiquetaMesAnio, gruposPorAnio } from "./periodos";
 
-/**
- * Exportación a Excel del abastecimiento: el reporte de compras sugeridas y el MRP de cada
- * materia prima mes a mes (stock inicial, consumo, ingresos, compra sugerida y stock final).
- */
-
 export interface PlanConMateria {
   mp: MateriaPrima;
   plan: PlanMateria;
@@ -70,9 +65,6 @@ export async function construirLibroAbastecimiento(planes: PlanConMateria[], hoy
   const hojaCompras = XLSX.utils.aoa_to_sheet(filasCompras);
   hojaCompras["!cols"] = [28, 28, 22, 14, 12, 8, 10, 14, 18, 12, 24, 22, 20, 14, 24].map((wch) => ({ wch }));
   XLSX.utils.book_append_sheet(libro, hojaCompras, "Compras sugeridas");
-
-  /* Hoja 2: el MRP de cada MP, un bloque por materia prima. */
-  // Cada bloque lleva dos filas de cabecera: el año (celda combinada sobre sus meses) y el mes.
   const filas: (string | number)[][] = [["MRP de materia prima (TN) · stock negativo = quiebre"]];
   const combinaciones: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
   for (const { mp, plan } of planes) {

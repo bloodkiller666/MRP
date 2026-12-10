@@ -4,29 +4,14 @@ import type { MateriaPrima } from "./abastecimiento";
 import { calcularTasa, tasaDelMes, type Tasas } from "./tasas";
 import type { MesKey, RegistroMRP } from "./types";
 
-/**
- * Demanda de la app convertida al consumo de cada materia prima, como hace el Excel:
- *
- *   consumo (TN) = cisternas de los productos que la llevan × kg por cisterna ÷ 1000
- *
- * Los registros deben traer ya la mezcla aplicada (emulsión, polímero y aditivo).
- */
 export interface DemandaEnCisternas {
-  /** Meses con algún pronóstico cargado (fuera de ellos no se sabe la demanda, no es que sea cero). */
   mesesConPronostico: ReadonlySet<MesKey>;
-  /** Cisternas por mes de los registros que cumplen la regla. */
   cisternas: (campo: "emulsion" | "polimero" | "aditivo" | "otrosAditivos", valor: string) => Record<MesKey, number>;
 }
 
-/**
- * Qué parte de la demanda de un registro consume una materia prima (0 = nada, 1 = todo).
- * Los Adhesol se reparten por grado: 7000 = 70 % de EMUL-01 y 30 % de aceite epoxidado.
- * «Otros aditivos» admite varios por registro («T1000, T2000»).
- */
 export function pesoDeConsumo(registro: RegistroMRP, campo: ReglaDemandaCampo, valor: string): number {
   const enOtros = () => listaOtrosAditivos(registro.otrosAditivos).includes(listaOtrosAditivos(valor)[0] ?? "");
   if (campo === "otrosAditivos") return enOtros() ? 1 : 0;
-  // El aceite de palma va en «otros aditivos» cuando el principal ya es el epoxidado.
   const comoSegundo = campo === "aditivo" && enOtros();
   if (registro[campo] !== valor && !comoSegundo) return 0;
   const fraccion = fraccionEmul01(registro.detalleProducto);
@@ -43,7 +28,6 @@ export function extraerDemanda(registros: RegistroMRP[]): DemandaEnCisternas {
   for (const r of registros) {
     for (const [mes, valor] of Object.entries(r.proyecciones)) if (valor !== undefined) meses.add(mes);
   }
-  // Las UM sin conversión (p. ej. UND) no son una cantidad de cisternas: se dejan fuera.
   const enCisternas = convertirACisternas(registros).filter((r) => r.unidadMedida === UNIDAD_CISTERNAS);
 
   return {
@@ -63,7 +47,6 @@ export function extraerDemanda(registros: RegistroMRP[]): DemandaEnCisternas {
   };
 }
 
-/** Consumo proyectado (TN por mes) de una MP con la tasa vigente en cada mes, o `null` si no tiene regla o tasa. */
 export function consumoPronosticado(
   mp: Pick<MateriaPrima, "regla" | "tasaMp">,
   demanda: DemandaEnCisternas,
@@ -82,14 +65,9 @@ export function consumoPronosticado(
 export interface DemandaDeCliente {
   propietario: string;
   cuenta: string;
-  /** Cisternas por mes que este cliente le pide a la materia prima. */
   cisternas: Record<MesKey, number>;
 }
 
-/**
- * Demanda de una materia prima desglosada por cliente (las filas de arriba de cada hoja «RESUMEN …»).
- * Solo salen los clientes con algo de demanda, de mayor a menor.
- */
 export function demandaPorCliente(
   registros: RegistroMRP[],
   campo: ReglaDemandaCampo,

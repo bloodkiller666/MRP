@@ -3,11 +3,9 @@ import type { MesKey } from "./types";
 export interface Proveedor {
   id: string;
   nombre: string;
-  /** Días desde que se coloca la orden hasta que la MP llega a planta. */
   leadTimeDias: number;
 }
 
-/** Regla que dice qué registros de la demanda consumen esta MP. */
 export interface ReglaDemanda {
   campo: "emulsion" | "polimero" | "aditivo" | "otrosAditivos";
   valor: string;
@@ -16,35 +14,22 @@ export interface ReglaDemanda {
 export interface MateriaPrima {
   id: string;
   nombre: string;
-  /** Códigos SAP cuyo consumo (MB51) se suma como consumo real de esta MP. */
   codigosSap: string[];
-  /** Cómo se proyecta el consumo con la demanda. `null` = sin regla (se usa el promedio reciente). */
   regla: ReglaDemanda | null;
-  /** Nombre de la MP en la «Tasa de conversiones» (kg por cisterna). */
   tasaMp: string | null;
   proveedores: Proveedor[];
-  /** Proveedor al que se le asignan las compras sugeridas. */
   proveedorSugeridoId: string;
-  /** Lote mínimo de compra, en TN: las compras se piden en múltiplos de este valor. */
   loteMinTn: number;
-  /** `false` = el lote se dedujo de los ingresos del Excel y conviene confirmarlo. */
   loteConfirmado: boolean;
-  /** Stock mínimo (TN) que no debería perderse. */
   stockMinTn: number;
-  /** Días de consumo que debe cubrir el stock al cierre de cada mes. */
   coberturaDias: number;
-  /** Costo por kilo (S/) para valorizar las compras. `null` = no hay dato. */
   costoKg: number | null;
-  /** Stock inicial (TN) del primer mes del plan. */
   stockInicialTn: number;
-  /** Ingresos confirmados (TN) por proveedor y mes. Admiten negativos (ajustes). */
   ingresos: Record<string, Record<MesKey, number>>;
-  /** Consumo escrito a mano (TN) por mes: manda sobre SAP y el pronóstico. */
   consumoManual: Record<MesKey, number>;
   notas: string;
 }
 
-/** Consumo de un código SAP, en TN por mes. */
 export interface ConsumoSap {
   nombre: string;
   meses: Record<MesKey, number>;
@@ -52,20 +37,14 @@ export interface ConsumoSap {
 
 export type OrigenConsumo = "real" | "manual" | "pronostico" | "promedio" | "stock";
 
-/** Stock real de una materia prima al cierre de un mes (o a una fecha, si el mes aún no cierra). */
 export interface StockRealMes {
-  /** Stock en TN. */
   tn: number;
-  /** Fecha de la medición («2026-10-31»). */
   fecha: string;
-  /** `true` = es el cierre del mes (último día): no cambia. `false` = a la fecha, puede seguir moviéndose. */
   fijo: boolean;
 }
 
 export const MES_INICIO: MesKey = "2026-01";
-/** Enero 2026 a junio 2027: alcanza para cubrir los plazos de entrega de importación (hasta 95 días). */
 export const CANTIDAD_MESES = 18;
-
 const indiceAbsoluto = (clave: MesKey) => Number(clave.slice(0, 4)) * 12 + Number(clave.slice(5, 7)) - 1;
 
 function claveDeIndice(indice: number): MesKey {
@@ -93,47 +72,30 @@ function sumarDias(fecha: Date, dias: number): Date {
 
 const redondear = (valor: number) => Math.round(valor * 1e6) / 1e6;
 
-/* -------------------------------------------------------------------------- */
-/*  Plan                                                                       */
-/* -------------------------------------------------------------------------- */
-
 export interface EntradaPlan {
   mp: MateriaPrima;
-  /** Consumo real SAP de esta MP (suma de sus códigos), en TN por mes. */
   consumoSap: Record<MesKey, number>;
-  /** Meses para los que el MB51 trae algún movimiento: sirven para saber si un mes ya tiene datos reales. */
   mesesConSap: ReadonlySet<MesKey>;
-  /** Consumo proyectado con la demanda (TN por mes), solo en los meses que tienen pronóstico. `null` = sin regla. */
   consumoPronosticado: Record<MesKey, number> | null;
   hoy: Date;
-  /** Stock real por mes (de los reportes de Suministro). Los de cierre de mes fijan el stock y el consumo se deduce. */
   stockReal?: Record<MesKey, StockRealMes>;
 }
 
 export interface FilaMes {
   mes: MesKey;
-  /** Mes ya cerrado (anterior al mes actual). */
   cerrado: boolean;
   esMesActual: boolean;
   stockInicial: number;
   consumo: number;
   origenConsumo: OrigenConsumo;
-  /** Ingresos confirmados, suma de todos los proveedores. */
   ingresos: number;
-  /** Compra sugerida (múltiplo del lote mínimo). 0 si no hace falta. */
   sugerido: number;
   lotesSugeridos: number;
-  /** Stock final con solo lo confirmado: es el que se pinta de rojo si es negativo. */
   stockFinalSinCompras: number;
-  /** Stock final incluyendo las compras sugeridas. */
   stockFinal: number;
-  /** Stock que debería quedar al cierre del mes (mayor entre el mínimo y los días de cobertura). */
   stockObjetivo: number;
-  /** Días que cubre el stock inicial del mes (como la fila «Cobertura» del Excel). */
   coberturaDias: number | null;
-  /** Hay quiebre y todavía no se puede evitar con una compra (llegaría tarde). */
   quiebreInevitable: boolean;
-  /** Stock real medido para este mes, si lo hay. */
   stockReal?: StockRealMes;
   ajusteStock: number;
 }
@@ -142,17 +104,13 @@ export type EstadoBaseStock = "cierre" | "provisional" | "sin-medicion";
 
 export interface BaseStock {
   estado: EstadoBaseStock;
-  /** Último cierre de mes medido. */
   cierre?: { mes: MesKey; tn: number };
-  /** Medición a la fecha más reciente, si el mes aún no cierra. */
   provisional?: { fecha: string; tn: number; /** Lo que el modelo esperaba a esa fecha (orientativo); falta si el mes tiene ingresos programados. */ esperadoTn?: number };
-  /** Texto corto para mostrar junto a la compra. */
   nota: string;
 }
 
 const formatoTn = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-PE");
 
-/** Firmeza del stock de partida de un plan, según el stock real cargado y el mes actual. */
 export function baseDelStock(stockReal: Record<MesKey, StockRealMes>, mesActual: MesKey): BaseStock {
   const entradas = Object.entries(stockReal);
   const cierres = entradas.filter(([, s]) => s.fijo).sort(([a], [b]) => a.localeCompare(b));
@@ -194,27 +152,19 @@ export interface CompraSugerida {
   mpNombre: string;
   proveedor: string;
   leadTimeDias: number;
-  /** Mes en que la MP debe estar en planta. */
   mesLlegada: MesKey;
   llegada: Date;
-  /** Fecha límite para colocar la orden. */
   fechaPedido: Date;
   lotes: number;
   loteTn: number;
   cantidadTn: number;
-  /** `null` si no hay costo cargado. */
   costo: number | null;
-  /** Hay que pedirla ya (la fecha límite es hoy o ya pasó). */
   urgente: boolean;
-  /** Stock al cierre del mes de llegada si no se hiciera esta compra. */
   stockSinCompra: number;
   stockObjetivo: number;
-  /** Días de cobertura que deja la compra al cierre del mes de llegada. */
   coberturaResultante: number | null;
   loteConfirmado: boolean;
-  /** Ingreso que se anotaría al confirmar la compra. */
   proveedorId: string;
-  /** Firmeza del stock de partida: si es provisional o sin medición, conviene confirmarlo antes de pedir. */
   baseStock: BaseStock;
 }
 
@@ -234,8 +184,6 @@ export function calcularPlan({ mp, consumoSap, mesesConSap, consumoPronosticado,
   const meses = mesesDelPlan();
   const mesActual = claveDeFecha(hoy);
   const baseStock = baseDelStock(stockReal, mesActual);
-
-  /* 1. Consumo de cada mes: manual > real SAP (mes cerrado) > pronóstico > promedio reciente. */
   const consumo: number[] = [];
   const origen: OrigenConsumo[] = [];
   meses.forEach((mes, i) => {

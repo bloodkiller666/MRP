@@ -1,89 +1,51 @@
 import type { WorkBook, WorkSheet } from "xlsx";
-
 import { conciliarLibro, type ControlConciliacion } from "./conciliacion";
 import type { MesKey, RegistroMRP } from "./types";
 import { generarId, normalizarTexto } from "./utils";
 import { normalizarConOriginal } from "./normalizar-mezcla";
 
-/**
- * Lector del libro mensual «Consumo MP Asfaltos» (un archivo por mes: ENE 2026, FEB 2026…).
- *
- * De cada archivo salen dos cosas, que la app guarda por separado:
- *
- * - **Corte de Seguimiento**: la hoja «Base de datos» (pronóstico del año por cliente y producto).
- *   Se guarda como una foto de ese mes, aparte de los datos actuales.
- * - **Historial de Abastecimiento**: las hojas «RESUMEN …» (stock, consumo e ingresos mes a mes de cada
- *   materia prima). De cada hoja se toman los meses hasta el del corte; lo posterior es proyección.
- *
- * El despacho real por cliente no se lee del libro (la hoja «Resumen Despachos» ya no se usa): se
- * carga a mano en la aplicación.
- *
- * Todo se busca por rótulos («Stock Inicial», «Consumo…», «Ingresos»), no por posición, porque cada mes
- * el libro cambia de columnas y de hojas.
- */
-
 export interface MesHistorial {
   stockInicial?: number;
   consumo?: number;
-  /** Total de ingresos del mes (todos los proveedores). */
   ingresos?: number;
   stockFinal?: number;
-  /** Demanda del mes en cisternas (fila «TOTAL DEMANDA» de la hoja RESUMEN). */
   demandaCist?: number;
-  /** «Real + Avance» del mes en cisternas. */
   realCist?: number;
 }
 
 export interface SerieHistorial {
   mpId: string;
-  /** Nombre de la hoja o bloque del que salió. */
   fuente: string;
-  /** Unidad en que venía en el Excel (los valores se guardan siempre en TN). */
   unidadOriginal: "TN" | "KG";
   meses: Record<MesKey, MesHistorial>;
-  /** Ingresos por proveedor y mes (TN). */
   ingresosPorProveedor: Record<string, Record<MesKey, number>>;
 }
 
 export interface LibroMensual {
   archivo: string;
-  /** Mes del corte («2026-01»). */
   mes: MesKey;
   registros: RegistroMRP[];
   series: SerieHistorial[];
-  /** Cosas que no se pudieron usar (hojas sin materia prima asociada, filas sin datos…). */
   avisos: string[];
-  /** Controles de conciliación: lo que sumó el Excel contra lo que importó la app (ver lib/conciliacion.ts). */
   controles: ControlConciliacion[];
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Mes del corte                                                              */
-/* -------------------------------------------------------------------------- */
-
 const MESES_TEXTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 
-/** Índice 0-11 de un mes escrito en español («Ene», «setiembre», «sep»), o -1. */
 function indiceMesTexto(texto: string): number {
   const t = normalizarTexto(texto).slice(0, 3);
   if (t === "sep") return 8;
   return MESES_TEXTO.indexOf(t);
 }
 
-/** «01 Consumo MP Asfaltos - ENE 2026 V2.xlsx» → «2026-01». `null` si el nombre no lo dice. */
 export function mesDelNombreDeArchivo(nombre: string): MesKey | null {
   const m = /(ene|feb|mar|abr|may|jun|jul|ago|set|sep|oct|nov|dic)[a-z]*[\s._-]*(20\d{2})/i.exec(normalizarTexto(nombre));
   if (!m) return null;
   return `${m[2]}-${String(indiceMesTexto(m[1]) + 1).padStart(2, "0")}`;
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Utilidades de hoja                                                         */
-/* -------------------------------------------------------------------------- */
-
 type Matriz = unknown[][];
 
-/** Hoja como matriz que empieza siempre en A1 (así los índices no dependen de dónde empiece el rango). */
 function aMatriz(XLSX: typeof import("xlsx"), hoja: WorkSheet): Matriz {
   const ref = hoja["!ref"];
   if (!ref) return [];
@@ -104,15 +66,8 @@ function claveDeFecha(v: unknown): MesKey | null {
 }
 
 const redondear = (valor: number) => Math.round(valor * 1e6) / 1e6;
-
-/** Tope razonable de cisternas de una materia prima en un mes; por encima, el dato no está en cisternas. */
 const MAX_CISTERNAS_MES = 1000;
 
-/* -------------------------------------------------------------------------- */
-/*  Historial de Abastecimiento (hojas RESUMEN)                                 */
-/* -------------------------------------------------------------------------- */
-
-/** Fila de encabezados con los meses: la primera (entre las 6 primeras) con al menos 12 fechas. */
 function columnasDeMes(filas: Matriz): Record<MesKey, number> | null {
   for (const fila of filas.slice(0, 6)) {
     const columnas: Record<MesKey, number> = {};
@@ -125,7 +80,6 @@ function columnasDeMes(filas: Matriz): Record<MesKey, number> | null {
   return null;
 }
 
-/** Columna (entre las 4 primeras) cuyo texto cumple la expresión, o -1. Las demás celdas de esas columnas traen notas sueltas. */
 function columnaDeRotulo(fila: unknown[], patron: RegExp): number {
   for (let c = 0; c < 4; c++) {
     const v = fila[c];
@@ -135,22 +89,17 @@ function columnaDeRotulo(fila: unknown[], patron: RegExp): number {
 }
 
 interface BloqueResumen {
-  /** Texto de «Consumo …» (a veces nombra el producto: «Consumo EVOTHERM»). */
   consumoEtiqueta: string;
-  /** Nombres de los proveedores de ingresos, en orden. */
   proveedores: string[];
   unidad: "TN" | "KG";
   stockInicial: Record<MesKey, number>;
   consumo: Record<MesKey, number>;
   stockFinal: Record<MesKey, number>;
   ingresos: Record<string, Record<MesKey, number>>;
-  /** Tabla en cisternas (encima del bloque): fila «TOTAL DEMANDA». */
   demandaCist: Record<MesKey, number>;
-  /** Tabla en cisternas: fila «Real + Avance». */
   realCist: Record<MesKey, number>;
 }
 
-/** Cada bloque empieza en una fila «Stock Inicial» y termina en la siguiente «Stock Final del Mes». */
 function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): BloqueResumen[] {
   const bloques: BloqueResumen[] = [];
   const valores = (fila: unknown[]) => {
@@ -163,12 +112,8 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
   for (let i = 0; i < filas.length; i++) {
     const columnaRotulo = columnaDeRotulo(filas[i], /^stock inicial/i);
     if (columnaRotulo < 0) continue;
-
-    // La tabla en cisternas (TOTAL DEMANDA / Real + Avance) está encima del bloque en TN: se toma la última
-    // de cada una entre el bloque anterior y este.
     let demandaCist: Record<MesKey, number> = {};
     let realCist: Record<MesKey, number> = {};
-    // Solo filas rotuladas «Cisternas»: en otras hojas (Surfax, T1000/T2000…) esas filas vienen en kg u otra unidad.
     const enCisternas = (fila: unknown[], c: number) => normalizarTexto(fila[c + 2]) === "cisternas";
     for (let k = finAnterior; k < i; k++) {
       const cd = columnaDeRotulo(filas[k], /^total demanda/i);
@@ -194,7 +139,6 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
     let consumoElegido = false;
     let j = i + 1;
     for (; j < filas.length && j < i + 25; j++) {
-      // Los rótulos de este bloque están todos en la misma columna que «Stock Inicial».
       const celda = filas[j][columnaRotulo];
       const texto = typeof celda === "string" ? celda.trim() : "";
       if (/^stock final/i.test(texto)) {
@@ -202,8 +146,6 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
         break;
       }
       if (/^consumo/i.test(texto)) {
-        // Hay hojas con «Consumo MAZOCRUZ», «Consumo Otros» y un «Consumo Mensual/Total»: manda el total.
-        // «Consumo Mensual 60/70» o «… 85/100 y Adhesol» son parciales: no reemplazan a «CONSUMO TOTAL».
         const esTotal = /^consumo (mensual|total)\s*(\(.*\))?$/i.test(texto);
         if (esTotal || !consumoElegido) {
           bloque.consumoEtiqueta = texto;
@@ -214,7 +156,6 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
         enIngresos = true;
       } else if (enIngresos) {
         const v = valores(filas[j]);
-        // Una fila de ingresos sin rótulo (solo «TN») se llama OTROS; sin cifras no cuenta.
         const nombre = texto || "OTROS";
         if (Object.keys(v).length > 0 || texto) {
           const previo = bloque.ingresos[nombre] ?? {};
@@ -231,14 +172,9 @@ function bloquesDeResumen(filas: Matriz, columnas: Record<MesKey, number>): Bloq
   return bloques;
 }
 
-/**
- * A qué materia prima de Abastecimiento corresponde cada hoja o bloque. `null` si no hay una (por ejemplo
- * Zycotherm o el ácido clorhídrico, que la app no maneja).
- */
 export function materiaDeResumen(hoja: string, bloque: BloqueResumen, indice: number): string | null {
   const h = normalizarTexto(hoja).toUpperCase();
   const textoBloque = normalizarTexto([bloque.consumoEtiqueta, ...bloque.proveedores].join(" ")).toUpperCase();
-
   if (/\bSBS TOTAL\b/.test(h)) return "sbs";
   if (/\bSBS\b/.test(h)) return indice === 0 ? "sbs" : null;
   if (/\bSBR\b/.test(h)) return indice === 0 ? "sbr" : null;
@@ -265,8 +201,6 @@ export function materiaDeResumen(hoja: string, bloque: BloqueResumen, indice: nu
 function seriesDeResumenes(XLSX: typeof import("xlsx"), libro: WorkBook, mesCorte: MesKey, avisos: string[]): SerieHistorial[] {
   const series = new Map<string, SerieHistorial>();
   const hojas = libro.SheetNames.filter((n) => /^resumen\s/i.test(n.trim()) && !/despachos/i.test(n));
-  // «SBS» (hasta 2025, un solo proveedor) va antes que «SBS TOTAL» (suma de todos desde 2026): donde ambas
-  // traen un mes, manda la TOTAL.
   hojas.sort((a, b) => Number(/TOTAL/i.test(a)) - Number(/TOTAL/i.test(b)));
 
   for (const nombre of hojas) {
@@ -294,18 +228,16 @@ function seriesDeResumenes(XLSX: typeof import("xlsx"), libro: WorkBook, mesCort
         ingresosPorProveedor: {},
       };
       const ponerMes = (mes: MesKey, campo: keyof MesHistorial, valor: number) => {
-        if (mes > mesCorte) return; // lo posterior al corte es proyección, no historia
+        if (mes > mesCorte) return;
         serie.meses[mes] = { ...serie.meses[mes], [campo]: redondear(valor * factor) };
       };
       for (const [mes, v] of Object.entries(bloque.stockInicial)) ponerMes(mes, "stockInicial", v);
       for (const [mes, v] of Object.entries(bloque.consumo)) ponerMes(mes, "consumo", v);
       for (const [mes, v] of Object.entries(bloque.stockFinal)) ponerMes(mes, "stockFinal", v);
-      // Cisternas: sin conversión de unidad. Lo posterior al corte es proyección y no se guarda.
       for (const [campo, datos] of [["demandaCist", bloque.demandaCist], ["realCist", bloque.realCist]] as const) {
         let descartados = 0;
         for (const [mes, v] of Object.entries(datos)) {
           if (mes > mesCorte) continue;
-          // Una materia prima no mueve miles de cisternas en un mes: son kg o un error de la hoja, no cisternas.
           if (v < 0 || v > MAX_CISTERNAS_MES) {
             descartados += 1;
             continue;
@@ -333,13 +265,8 @@ function seriesDeResumenes(XLSX: typeof import("xlsx"), libro: WorkBook, mesCort
   return [...series.values()];
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Corte de Seguimiento (hoja «Base de datos»)                                 */
-/* -------------------------------------------------------------------------- */
-
 const encabezado = (v: unknown) => normalizarTexto(v);
 
-/** El último bloque de 12 encabezados «ene…dic» que tenga cifras: es el pronóstico del año. */
 function bloquePronostico(fila: unknown[], datos: unknown[][]): number | null {
   const inicios: number[] = [];
   for (let c = 0; c + 11 < fila.length; c++) {
@@ -433,11 +360,6 @@ function registrosDeBaseDeDatos(XLSX: typeof import("xlsx"), libro: WorkBook, me
   return registros;
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Entrada                                                                    */
-/* -------------------------------------------------------------------------- */
-
-/** Interpreta el libro ya leído con SheetJS (`cellDates: true`). */
 export function interpretarLibroMensual(XLSX: typeof import("xlsx"), libro: WorkBook, archivo: string, mes: MesKey): LibroMensual {
   const avisos: string[] = [];
   const registros = registrosDeBaseDeDatos(XLSX, libro, mes, avisos);
@@ -452,7 +374,6 @@ export function interpretarLibroMensual(XLSX: typeof import("xlsx"), libro: Work
   };
 }
 
-/** Lee un archivo del navegador. `mes` solo hace falta si el nombre del archivo no dice el mes. */
 export async function leerLibroMensual(archivo: File, mes?: MesKey): Promise<LibroMensual> {
   const XLSX = await import("xlsx");
   const corte = mes ?? mesDelNombreDeArchivo(archivo.name);

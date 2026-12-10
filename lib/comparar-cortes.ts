@@ -1,11 +1,5 @@
 import { convertirACisternas, UNIDAD_CISTERNAS } from "./conversion";
 import type { MesKey, RegistroMRP } from "./types";
-
-/**
- * Comparación del pronóstico de Seguimiento entre dos fotos (dos cortes mensuales, o un corte y los datos
- * actuales). Todo se compara en cisternas; las UM sin conversión (UND) quedan fuera.
- */
-
 export type EstadoCambio = "nuevo" | "retirado" | "cambio" | "igual";
 
 export interface LineaComparada {
@@ -37,7 +31,6 @@ export interface Comparacion {
   totalesB: Record<MesKey, number>;
   totalA: number;
   totalB: number;
-  /** Cuántos clientes entraron, salieron o cambiaron. */
   resumen: Record<EstadoCambio, number>;
 }
 
@@ -57,7 +50,6 @@ function estadoDe(a: Record<MesKey, number>, b: Record<MesKey, number>, meses: M
   return meses.some((m) => Math.abs((a[m] ?? 0) - (b[m] ?? 0)) >= EPS) ? "cambio" : "igual";
 }
 
-/** Meses con pronóstico en cualquiera de las listas, ordenados. */
 export function mesesConPronostico(...listas: RegistroMRP[][]): MesKey[] {
   const meses = new Set<MesKey>();
   for (const lista of listas) {
@@ -91,10 +83,6 @@ function agrupar(registros: RegistroMRP[]): Map<string, LineaAgrupada> {
   return lineas;
 }
 
-/**
- * Compara `a` (base) contra `b` (nuevo) en los meses indicados. El delta de cada celda es `b − a`.
- * Las filas se emparejan por cliente + proyecto + producto, y se agrupan por cliente.
- */
 export function compararRegistros(a: RegistroMRP[], b: RegistroMRP[], meses: MesKey[]): Comparacion {
   const lA = agrupar(a);
   const lB = agrupar(b);

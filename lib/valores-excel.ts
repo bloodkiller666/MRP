@@ -2,14 +2,8 @@ import { ETIQUETAS_CAMPO } from "./constants";
 import { CAMPOS_MEZCLA, normalizarMezcla, type CampoMezcla } from "./normalizar-mezcla";
 import type { CampoTextoMRP, RegistroMRP } from "./types";
 
-/**
- * Lo que se ve es lo que dice el Excel; lo que se calcula es el nombre que usa la app. Aquí se
- * decide cuál mostrar y se explica la diferencia.
- */
 export interface Diferencia {
-  /** Texto tal como figura en el Excel («» = celda sin dato). */
   excel: string;
-  /** Valor que usa el cálculo. */
   calculo: string;
   motivo: string;
 }
@@ -25,7 +19,6 @@ function motivo(campo: CampoMezcla, excel: string, calculo: string): string {
   return partes.join("; ");
 }
 
-/** La diferencia entre lo que dice el Excel y lo que se calcula, o `null` si no la hay. */
 export function diferenciaConExcel(registro: RegistroMRP, campo: CampoTextoMRP): Diferencia | null {
   const textos = registro.enExcel?.textos;
   if (!textos || !(CAMPOS_MEZCLA as readonly string[]).includes(campo)) return null;
@@ -33,7 +26,6 @@ export function diferenciaConExcel(registro: RegistroMRP, campo: CampoTextoMRP):
   const excel = textos[mezcla];
   if (excel === undefined) return null;
 
-  // Los dos aditivos se leen juntos. Si el valor ya no sale de lo que decía el Excel, es que se editó en la app.
   const grupo: CampoMezcla[] = esAditivo(mezcla) ? ["aditivo", "otrosAditivos"] : [mezcla];
   const original = { ...registro };
   for (const c of grupo) original[c] = textos[c] ?? "";
@@ -46,7 +38,6 @@ export function diferenciaConExcel(registro: RegistroMRP, campo: CampoTextoMRP):
   return { excel, calculo: registro[mezcla], motivo: motivo(mezcla, excelDelGrupo, calculoDelGrupo) };
 }
 
-/** Texto que se muestra y se exporta: el del Excel mientras no se haya editado. */
 export function valorVisible(registro: RegistroMRP, campo: CampoTextoMRP): string {
   return diferenciaConExcel(registro, campo)?.excel ?? registro[campo];
 }
@@ -59,7 +50,6 @@ export interface FilaDiferencias extends Diferencia {
   filas: number;
 }
 
-/** Diferencias de un conjunto de filas, agrupadas, para revisarlas antes de importar. */
 export function resumirDiferencias(registros: RegistroMRP[]): FilaDiferencias[] {
   const grupos = new Map<string, FilaDiferencias>();
   for (const campo of CAMPOS_MEZCLA) {

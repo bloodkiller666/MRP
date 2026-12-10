@@ -1,28 +1,23 @@
 import type { StockRealMes } from "./abastecimiento";
 import type { MesKey } from "./types";
-
 export type EstadoMes = "cargado" | "provisional" | "falta" | "futuro";
 
 export interface FilaEstadoCarga {
   id: "corte" | "resumen" | "stock" | "mb51";
   titulo: string;
-  /** De dónde se carga, para el texto de ayuda. */
   donde: string;
   meses: Record<MesKey, EstadoMes>;
-  /** Archivo o dato que respalda cada mes, para el tooltip. */
   detalle: Record<MesKey, string>;
   faltan: MesKey[];
 }
 
 export interface EntradaEstadoCarga {
   anio: number;
-  /** Mes de hoy («2026-11»): lo posterior no se espera todavía. */
   mesActual: MesKey;
   cortes: Record<MesKey, { archivo: string }>;
   historial: { mes: MesKey; archivo: string }[];
   stockPorMp: Record<string, Record<MesKey, StockRealMes>>;
   mb51: { archivo: string; desde: string; hasta: string };
-  /** Meses con consumo SAP en alguno de los códigos. */
   mesesConsumoSap: MesKey[];
 }
 
@@ -71,11 +66,9 @@ export function estadoDeCarga(e: EntradaEstadoCarga): FilaEstadoCarga[] {
   ];
 }
 
-/** Parámetros de una materia prima que conviene confirmar antes de fiarse del reporte de compras. */
 export interface ParametroPendiente {
   mpId: string;
   nombre: string;
-  /** Tiene una compra sugerida en el plan: lo pendiente pesa más. */
   conCompra: boolean;
   motivos: string[];
 }
@@ -89,10 +82,6 @@ interface MateriaParaRevisar {
   proveedores: { leadTimeDias: number }[];
 }
 
-/**
- * Materias con datos por confirmar: lote mínimo provisional, sin costo por kg (la inversión no la cuenta), sin código
- * SAP (el MB51 no la alcanza) o sin tiempo de entrega. Primero las que ya tienen una compra sugerida.
- */
 export function parametrosPendientes(materias: MateriaParaRevisar[], conCompra: ReadonlySet<string>): ParametroPendiente[] {
   const lista: ParametroPendiente[] = [];
   for (const m of materias) {

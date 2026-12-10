@@ -1,17 +1,7 @@
 import type { WorkBook } from "xlsx";
-
 import type { StockRealMes } from "./abastecimiento";
 import { normalizarTexto } from "./utils";
 import type { MesKey } from "./types";
-
-/**
- * Lectura del Excel de stocks que pasa Suministro: una tabla con una fila por materia prima y una columna por
- * fecha («31/01/2026», «28/02/2026»… y la última medición, p. ej. «8/11/2026»), con el stock en TM.
- *
- * Se lee por contenido, no por posición: la fila de fechas es la que trae varias fechas, y cada fila de datos
- * es un nombre seguido de cifras. Una fecha que es el último día de su mes es un cierre (**fijo**); cualquier
- * otra es una medición a la fecha, que todavía puede cambiar.
- */
 
 export interface MateriaParaStock {
   id: string;
@@ -20,13 +10,9 @@ export interface MateriaParaStock {
 }
 
 export interface LecturaStockReal {
-  /** Por id de materia prima y mes. */
   porMp: Record<string, Record<MesKey, StockRealMes>>;
-  /** Fechas de las columnas, en orden. */
   fechas: string[];
-  /** Filas que no se pudieron asociar a una materia prima, u otras observaciones. */
   avisos: string[];
-  /** Esas filas sin materia prima, con su última cifra. */
   sinMateria: { nombre: string; tn: number; fecha: string }[];
 }
 
@@ -37,10 +23,8 @@ function claveNombre(texto: string): string {
   return normalizarTexto(texto).toUpperCase().replace(/\s+/g, " ").trim();
 }
 
-/** Fecha ISO («2026-01-31») de una celda (texto d/m/aaaa, fecha de Excel o número de serie), o null. */
 export function fechaDeCelda(v: unknown, XLSX?: typeof import("xlsx")): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    // SheetJS entrega la medianoche local: se mira el mediodía para no cruzar de día por la zona horaria.
     const mediodia = new Date(v.getTime() + 12 * 3600 * 1000);
     return `${mediodia.getFullYear()}-${pad(mediodia.getMonth() + 1)}-${pad(mediodia.getDate())}`;
   }
@@ -58,7 +42,6 @@ export function fechaDeCelda(v: unknown, XLSX?: typeof import("xlsx")): string |
   return null;
 }
 
-/** ¿Es el último día de su mes? */
 export function esCierreDeMes(fechaIso: string): boolean {
   const [a, m, d] = fechaIso.split("-").map(Number);
   return d === new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -107,7 +90,6 @@ export function interpretarStockReal(
         const mes: MesKey = fecha.slice(0, 7);
         const nuevo: StockRealMes = { tn: Math.round((fila[i] as number) * 1e6) / 1e6, fecha, fijo: esCierreDeMes(fecha) };
         const previo = porMp[id]?.[mes];
-        // Dos fechas en el mismo mes: vale la más reciente.
         if (!previo || nuevo.fecha >= previo.fecha) (porMp[id] ??= {})[mes] = nuevo;
       }
     }

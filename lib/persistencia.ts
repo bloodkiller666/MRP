@@ -1,17 +1,3 @@
-/**
- * Persistencia en el servidor (base de datos Neon, vía `/api/datos`) para los stores de la app.
- *
- * Cada store se «enlaza» a un documento por su clave: al cargar recibe lo guardado y, cuando cambia,
- * llama a `guardar` (con espera de unos instantes para agrupar ediciones seguidas). Detalles:
- *
- * - Nunca se guarda nada antes de haber leído la base; así un fallo de conexión no pisa los datos
- *   reales con los de ejemplo.
- * - Si otra persona guardó el mismo documento antes, el servidor responde 409 y se recarga su versión.
- * - Cada 30 s y al volver a la pestaña se revisan los cambios de otras personas.
- * - **Migración**: si la base no tiene el documento pero este navegador sí lo tiene en `localStorage`
- *   (versión anterior de la app), se sube una sola vez.
- */
-
 export type EstadoSync = "cargando" | "sincronizado" | "guardando" | "sin-conexion" | "no-configurada" | "conflicto";
 
 export interface InfoSync {
@@ -34,20 +20,12 @@ const pendientes = new Map<string, unknown>();
 const temporizadores = new Map<string, ReturnType<typeof setTimeout>>();
 const enVuelo = new Set<string>();
 const migrados = new Set<string>();
-
-/**
- * Sube con cada guardado pedido o terminado. Una lectura que empezó antes de un cambio local trae datos viejos:
- * si este número cambió mientras llegaba la respuesta, se descarta para no pisar lo que se acaba de guardar.
- */
 let cambiosLocales = 0;
 
 let ultimosDocumentos: Documentos = {};
 let cargado = false;
 let cargaInicial: Promise<void> | null = null;
 let vigilando = false;
-
-/* ------------------------------ Estado visible ------------------------------ */
-
 let info: InfoSync = { estado: "cargando", ultimaVez: null };
 const oyentes = new Set<() => void>();
 const INFO_SERVIDOR: InfoSync = { estado: "cargando", ultimaVez: null };
@@ -132,8 +110,6 @@ async function traer(): Promise<boolean> {
   } catch {
     return false;
   }
-  // Hubo un guardado (o hay uno en curso) desde que se pidió la lectura: la respuesta puede ser vieja. La
-  // próxima revisión la repite.
   if (cambiosLocales !== marca || pendientes.size > 0 || enVuelo.size > 0) return true;
   ultimosDocumentos = documentos;
   cargado = true;
@@ -142,10 +118,6 @@ async function traer(): Promise<boolean> {
   return true;
 }
 
-/**
- * Enlaza un store con su documento. La promesa se resuelve cuando ya se aplicó lo guardado
- * (o cuando se comprobó que no hay conexión): el store pasa entonces a «listo».
- */
 export async function enlazarDocumento(clave: string, aplicar: Aplicar): Promise<void> {
   enlaces.set(clave, aplicar);
   vigilar();
@@ -155,9 +127,6 @@ export async function enlazarDocumento(clave: string, aplicar: Aplicar): Promise
   else cargaInicial = null; // sin conexión: la próxima revisión vuelve a intentarlo
 }
 
-/* --------------------------------- Escritura --------------------------------- */
-
-/** Pide guardar el valor actual de un documento. Se agrupa con las ediciones que lleguen enseguida. */
 export function guardar(clave: string, valor: unknown): void {
   if (typeof window === "undefined" || !cargado) return;
   programar(clave, valor);
@@ -223,8 +192,6 @@ async function vaciar(clave: string, alSalir = false): Promise<void> {
 function reintentarPendientes() {
   for (const clave of pendientes.keys()) void vaciar(clave);
 }
-
-/* ------------------------- Cambios de otras personas ------------------------- */
 
 function vigilar() {
   if (vigilando || typeof window === "undefined") return;

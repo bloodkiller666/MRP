@@ -1,14 +1,6 @@
 import type { StockRealMes } from "./abastecimiento";
 import type { MesKey } from "./types";
 
-/**
- * Qué cambió al subir un nuevo Excel de stocks respecto de lo que ya estaba cargado:
- *
- * - **Diferencia** por materia prima: última medición nueva − última medición anterior.
- * - **Datos corregidos**: una fecha ya cargada que ahora trae otra cifra.
- * - **Materias**: las que aparecen por primera vez, las que dejaron de venir y las filas que no se reconocen.
- */
-
 type DatosPorMp = Record<string, Record<MesKey, StockRealMes>>;
 
 export type CategoriaMp = "emulsion" | "polimero" | "aditivo" | "otra";
@@ -40,11 +32,8 @@ export interface FilaComparacion {
   id: string;
   nombre: string;
   categoria: CategoriaMp;
-  /** Última medición que había antes de subir el archivo. `null` = no tenía stock. */
   anterior: Medicion | null;
-  /** Última medición después de subirlo. */
   actual: Medicion;
-  /** El archivo trae esta materia prima. */
   enArchivo: boolean;
 }
 
@@ -53,7 +42,6 @@ export interface Correccion {
   fecha: string;
   antes: number;
   ahora: number;
-  /** `false`: no se reemplazó (una medición a la fecha no pisa un cierre de mes). */
   aplicada: boolean;
 }
 
@@ -67,13 +55,10 @@ export interface ComparacionStock {
   archivo: string;
   importadoEn: string;
   hasta: string;
-  /** Archivo de la carga anterior; `null` = es la primera carga y no hay con qué comparar. */
   archivoAnterior: string | null;
   filas: FilaComparacion[];
   correcciones: Correccion[];
-  /** Materias primas que reciben stock por primera vez. */
   nuevas: string[];
-  /** Materias primas que venían antes y este archivo no trae. */
   ausentes: string[];
   sinMateria: FilaSinMateria[];
 }
@@ -138,7 +123,6 @@ export function compararStock(entrada: {
   };
 }
 
-/** Diferencia de una fila (nuevo − anterior), o `null` si no hay con qué comparar. */
 export function diferencia({ anterior, actual }: Pick<FilaComparacion, "anterior" | "actual">): number | null {
   if (!anterior) return null;
   const d = actual.tn - anterior.tn;

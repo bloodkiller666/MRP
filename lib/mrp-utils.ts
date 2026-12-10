@@ -10,20 +10,14 @@ import type {
 import { anioDeMes, claveMes, indiceDeMes } from "./periodos";
 import { normalizarTexto } from "./utils";
 
-/** Etiqueta legible de un campo de texto. */
 export function etiquetaCampo(campo: CampoTextoMRP): string {
   return ETIQUETAS_CAMPO[campo];
 }
 
-/** Formateadores únicos de números para tabla, tarjetas y reportes. */
 const formateador = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
 const formateadorUnDecimal = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
 const formateadorDecimal = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 });
 
-/**
- * Formatea una cantidad; devuelve "–" para valores vacíos. Enteros salvo por debajo de 100,
- * donde conserva un decimal (las toneladas de un cliente pequeño no deben redondearse a 0).
- */
 export function formatearNumero(valor: number | null | undefined): string {
   if (valor === null || valor === undefined || Number.isNaN(valor)) return "–";
   return Math.abs(valor) < 100 ? formateadorUnDecimal.format(valor) : formateador.format(valor);
@@ -35,13 +29,11 @@ export function formatearDecimal(valor: number | null | undefined): string {
   return formateadorDecimal.format(valor);
 }
 
-/** Formatea un ratio (0.93) como porcentaje entero («93%»). */
 export function formatearPorcentaje(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return "–";
   return `${Math.round(ratio * 100)}%`;
 }
 
-/** Compacta cifras grandes para ejes y rótulos (1,2 M · 85 mil). */
 export function formatearCompacto(valor: number): string {
   const abs = Math.abs(valor);
   if (abs >= 1_000_000) {
@@ -51,53 +43,37 @@ export function formatearCompacto(valor: number): string {
   return formateador.format(valor);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Periodo (Oct → mes elegido)                                                */
-/* -------------------------------------------------------------------------- */
-
-/** Meses del periodo hasta el mes elegido, inclusive. Si `hasta` no está en el periodo, se usa todo. */
 export function mesesHasta(mesesPeriodo: MesKey[], hasta: MesKey): MesKey[] {
   const indice = mesesPeriodo.indexOf(hasta);
   return indice < 0 ? mesesPeriodo : mesesPeriodo.slice(0, indice + 1);
 }
 
-/** `true` si el registro tiene pronóstico o real cargado en alguno de los meses. */
 export function tieneDatosEnMeses(registro: RegistroMRP, meses: MesKey[]): boolean {
   return meses.some((mes) => registro.proyecciones[mes] !== undefined || registro.reales[mes] !== undefined);
 }
 
-/** Suma de las cantidades definidas de un registro en los meses indicados. */
 function sumar(cantidades: RegistroMRP["proyecciones"], meses: MesKey[]): number {
   return meses.reduce((acc, mes) => acc + (cantidades[mes] ?? 0), 0);
 }
 
-/** Demanda pronosticada del registro en el periodo. */
 export function totalDemanda(registro: RegistroMRP, meses: MesKey[]): number {
   return sumar(registro.proyecciones, meses);
 }
 
-/** Real + avance despachado del registro en el periodo. */
 export function totalReal(registro: RegistroMRP, meses: MesKey[]): number {
   return sumar(registro.reales, meses);
 }
 
-/** `true` si el registro tiene al menos un mes con despacho cargado en el periodo. */
 export function tieneReal(registro: RegistroMRP, meses: MesKey[]): boolean {
   return meses.some((mes) => registro.reales[mes] !== undefined);
 }
 
-/** Clasifica un ratio de cumplimiento con los umbrales del semáforo. */
 export function estadoPorRatio(ratio: number): EstadoCumplimiento {
   if (ratio >= UMBRAL_VERDE) return "verde";
   if (ratio >= UMBRAL_AMARILLO) return "amarillo";
   return "rojo";
 }
 
-/**
- * Cumplimiento de un registro: (real + avance) ÷ demanda **de los meses que ya tienen real**. Los meses
- * futuros (sin real) no entran en el divisor: si no, un cliente al día se vería en rojo por lo que aún no toca.
- * `demanda` sigue siendo la del periodo completo (columna «Total demanda»).
- */
 export function cumplimientoRegistro(registro: RegistroMRP, meses: MesKey[]): Cumplimiento {
   const demanda = totalDemanda(registro, meses);
   const real = totalReal(registro, meses);
@@ -113,23 +89,15 @@ export function cumplimientoRegistro(registro: RegistroMRP, meses: MesKey[]): Cu
   return { demanda, real, demandaBase, ratio, estado: estadoPorRatio(ratio) };
 }
 
-/** Agregado de una lista de registros en el periodo. */
 export interface ResumenPeriodo {
   demanda: number;
   real: number;
-  /** Cumplimiento global sobre los registros que ya tienen real cargado. */
   ratio: number | null;
   estado: EstadoCumplimiento;
   porEstado: Record<EstadoCumplimiento, number>;
-  /** Demanda y real por cada mes del periodo (para gráficos y pie de tabla). */
   porMes: Record<MesKey, { demanda: number; real: number; conReal: boolean }>;
 }
 
-/**
- * Totales del periodo. El cumplimiento global compara el real contra la demanda
- * **de los registros que ya reportan real y solo en los meses con real**, para que cargar el despacho de unos
- * pocos clientes no hunda el indicador frente a toda la cartera.
- */
 export function resumirPeriodo(registros: RegistroMRP[], meses: MesKey[]): ResumenPeriodo {
   const porEstado: Record<EstadoCumplimiento, number> = {
     verde: 0,
@@ -175,24 +143,16 @@ export function resumirPeriodo(registros: RegistroMRP[], meses: MesKey[]): Resum
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Agrupaciones                                                               */
-/* -------------------------------------------------------------------------- */
-
 export interface FilaResumen {
-  /** Valor de la agrupación (ej. «Rafael Estrada»). */
   etiqueta: string;
   demanda: number;
   real: number;
-  /** Cumplimiento sobre los registros con real; `null` si ninguno lo tiene. */
   ratio: number | null;
   estado: EstadoCumplimiento;
   registros: number;
-  /** Porcentaje de la demanda sobre el total (0-100). */
   porcentaje: number;
 }
 
-/** Agrupa por un campo de texto: demanda, real y cumplimiento, de mayor a menor demanda. */
 export function resumenPorCampo(
   registros: RegistroMRP[],
   campo: CampoTextoMRP,
@@ -224,7 +184,6 @@ export function resumenPorCampo(
     .sort((a, b) => b.demanda - a.demanda);
 }
 
-/** Totales por unidad de medida (nunca se mezclan GLN y KG en una misma cifra). */
 export function totalesPorUnidad(
   registros: RegistroMRP[],
   meses: MesKey[],
@@ -243,7 +202,6 @@ export function totalesPorUnidad(
     .sort((a, b) => b.demanda - a.demanda);
 }
 
-/** Resumen completo del periodo para cada unidad de medida (de mayor a menor demanda). */
 export function resumenPorUnidad(
   registros: RegistroMRP[],
   meses: MesKey[],
@@ -260,11 +218,6 @@ export function resumenPorUnidad(
     .sort((a, b) => b.resumen.demanda - a.resumen.demanda);
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Opciones y filtros                                                         */
-/* -------------------------------------------------------------------------- */
-
-/** Une varias listas de opciones en una sola, sin duplicados y ordenada. */
 export function combinarOpciones(...listas: string[][]): string[] {
   const conjunto = new Set<string>();
   for (const lista of listas) {
@@ -276,7 +229,6 @@ export function combinarOpciones(...listas: string[][]): string[] {
   return [...conjunto].sort((a, b) => a.localeCompare(b, "es"));
 }
 
-/** Valores únicos (ordenados) de un campo, para poblar los `select` de filtros. */
 export function opcionesUnicas(registros: RegistroMRP[], campo: CampoTextoMRP): string[] {
   const valores = new Set<string>();
   for (const registro of registros) {
@@ -286,19 +238,12 @@ export function opcionesUnicas(registros: RegistroMRP[], campo: CampoTextoMRP): 
   return [...valores].sort((a, b) => a.localeCompare(b, "es"));
 }
 
-/** Devuelve solo los filtros activos (no vacíos). */
 export function filtrosActivos(filtros: FiltrosMRP): Array<[CampoTextoMRP, string]> {
   return (Object.entries(filtros) as Array<[CampoTextoMRP, string]>).filter(
     ([, valor]) => valor.trim() !== "",
   );
 }
 
-/**
- * Aplica el buscador global + los filtros por columna.
- *
- * - El buscador global compara contra todos los campos de texto.
- * - Los filtros por columna usan coincidencia exacta (insensible a acentos y mayúsculas).
- */
 export function filtrarRegistros(
   registros: RegistroMRP[],
   filtros: FiltrosMRP,
@@ -318,15 +263,6 @@ export function filtrarRegistros(
   });
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Meses de referencia (año anterior)                                         */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Meses **anteriores** al periodo que tienen cifras (pronóstico o real) y que la tabla muestra como referencia,
- * para que se vea cuánto se hizo antes. Se miran los 12 meses previos al inicio del periodo; los que no
- * tienen datos en ningún registro no ocupan columna. Solo se muestran: no entran en totales ni cumplimiento.
- */
 export function mesesDeReferencia(registros: RegistroMRP[], mesesPeriodo: MesKey[]): MesKey[] {
   const inicio = mesesPeriodo[0];
   if (!inicio) return [];
@@ -338,7 +274,6 @@ export function mesesDeReferencia(registros: RegistroMRP[], mesesPeriodo: MesKey
   }
   const conDatos = new Set<MesKey>();
   for (const registro of registros) {
-    // Un mes con solo ceros no aporta nada que ver: se muestra únicamente si alguna cifra es distinta de cero.
     for (const cantidades of [registro.proyecciones, registro.reales]) {
       for (const [mes, valor] of Object.entries(cantidades)) {
         if (candidatos.has(mes) && valor) conDatos.add(mes);
@@ -348,7 +283,6 @@ export function mesesDeReferencia(registros: RegistroMRP[], mesesPeriodo: MesKey
   return [...conDatos].sort();
 }
 
-/** Primer mes (`AAAA-MM`) que se ofrece importar por defecto: 12 meses antes del inicio del periodo. */
 export function inicioDeReferencia(inicioPeriodo: MesKey): MesKey {
   const total = anioDeMes(inicioPeriodo) * 12 + indiceDeMes(inicioPeriodo) - 12;
   return claveMes(Math.floor(total / 12), total % 12);

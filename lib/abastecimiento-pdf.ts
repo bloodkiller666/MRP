@@ -1,13 +1,6 @@
 import { formatearFechaLarga, formatearSoles, formatearTn } from "@/components/abastecimiento/formato";
-
 import type { CompraSugerida } from "./abastecimiento";
 import { etiquetaMesAnio } from "./periodos";
-
-/**
- * Exportación a PDF del reporte «Cuánto comprar» (jsPDF + jspdf-autotable, cargadas solo al pulsar el botón).
- * Una fila por pedido, ordenada por la fecha límite para colocar la orden; mismo contenido que la pantalla.
- */
-
 export const TITULO_REPORTE_COMPRAS = "Cuánto comprar · Abastecimiento de materia prima";
 
 export const ENCABEZADOS_COMPRAS = [
@@ -21,7 +14,6 @@ export const ENCABEZADOS_COMPRAS = [
   "Por qué",
 ] as const;
 
-/** Filas del reporte, ya formateadas. Se separa del PDF para poder probarlas sin dibujar nada. */
 export function filasReporteCompras(compras: CompraSugerida[]): string[][] {
   return [...compras]
     .sort((a, b) => a.fechaPedido.getTime() - b.fechaPedido.getTime())
@@ -48,7 +40,6 @@ export function filasReporteCompras(compras: CompraSugerida[]): string[][] {
 export interface OpcionesPdfCompras {
   compras: CompraSugerida[];
   hoy: Date;
-  /** Horizonte elegido en pantalla, para dejarlo escrito en el encabezado. */
   horizonteMeses: number;
 }
 
